@@ -1,0 +1,443 @@
+// =============================================================================
+// Café Diouan – Prisma schema (PostgreSQL)
+// Source of truth for the database. See docs/ARCHITECTURE.md.
+//
+// Conventions:
+//   - Prisma models / fields: PascalCase / camelCase (English).
+//   - DB tables / columns: snake_case (via @@map / @map) so the Python AI
+//     service can query them with plain SQL (see docs/AI_API.md §3).
+//   - Pin Prisma 6.x (`prisma@^6`, `@prisma/client@^6`): this file uses
+//     `url = env("DATABASE_URL")` in the datasource block.
+//   - Money: Decimal(10,2), MAD. Product prices are NULLABLE: no price is ever
+//     seeded or invented; the admin fills them in. Prices are internal only.
+//   - All timestamps are stored in UTC (timestamptz). Business timezone is
+//     Africa/Casablanca (CafeSettings.timezone).
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum RoleName {
+  CLIENT
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  REFUSED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+/// Who performed an order status change.
+enum ActorType {
+  CLIENT
+  ADMIN
+  SYSTEM
+}
+
+enum MatchStatus {
+  SCHEDULED // NS / TBD
+  LIVE // 1H, HT, 2H, ET, BT, P, LIVE, INT
+  FINISHED // FT, AET, PEN
+  POSTPONED // PST
+  CANCELLED // CANC, ABD, AWD, WO
+  UNKNOWN
+}
+
+enum NotificationType {
+  ORDER_NEW // admin: a client placed an order
+  ORDER_ACCEPTED // client
+  ORDER_REFUSED // client
+  ORDER_PREPARING // client
+  ORDER_READY // client
+  ORDER_COMPLETED // client
+  ORDER_CANCELLED // client or admin (whoever did NOT cancel)
+  MATCH_ANNOUNCEMENT
+  SYSTEM
+}
+
+enum PredictionType {
+  DEMAND_FORECAST
+  CUSTOMER_INSIGHTS
+  ASSOCIATIONS
+  MATCH_IMPACT
+  RECOMMENDATIONS
+}
+
+// -----------------------------------------------------------------------------
+// Users & auth
+// -----------------------------------------------------------------------------
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        RoleName @unique
+  description String?
+  users       User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  /// Generated: firstname.lastname (lowercase, accents stripped, non [a-z0-9] removed),
+  /// numeric suffix on duplicates: mohammed.allaki, mohammed.allaki2, mohammed.allaki3…
+  username     String    @unique
+  email        String    @unique // stored lowercase
+  passwordHash String    @map("password_hash")
+  firstName    String    @map("first_name")
+  lastName     String    @map("last_name")
+  roleId       Int       @map("role_id")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  role                Role                 @relation(fields: [roleId], references: [id])
+  customerProfile     CustomerProfile?
+  orders              Order[]              @relation("OrderClient")
+  statusChanges       OrderStatusHistory[]
+  notifications       Notification[]
+  passwordResetTokens PasswordResetToken[]
+  refreshTokens       RefreshToken[]
+
+  @@index([roleId])
+  @@index([lastName, firstName])
+  @@map("users")
+}
+
+/// Only for CLIENT users (created at registration).
+model CustomerProfile {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @unique @map("user_id") @db.Uuid
+  phone          String?
+  birthDate      DateTime? @map("birth_date") @db.Date
+  notes          String? // internal admin notes, never shown to the client
+  marketingOptIn Boolean   @default(false) @map("marketing_opt_in")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("customer_profiles")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  /// SHA-256 hex of the raw token sent by email. Raw token never stored.
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+/// Refresh tokens (httpOnly cookie), rotated on each /auth/refresh.
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") // SHA-256 hex
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  userAgent String?   @map("user_agent")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// -----------------------------------------------------------------------------
+// Catalog
+// -----------------------------------------------------------------------------
+
+model Category {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  imageUrl    String?  @map("image_url")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  products Product[]
+
+  @@index([isActive, sortOrder])
+  @@map("categories")
+}
+
+model Product {
+  id          String   @id @default(uuid()) @db.Uuid
+  categoryId  String   @map("category_id") @db.Uuid
+  name        String
+  slug        String   @unique
+  description String?
+  imageUrl    String?  @map("image_url")
+  /// INTERNAL ONLY. Nullable: never seeded, never invented. Never exposed by
+  /// public or client endpoints.
+  price       Decimal? @db.Decimal(10, 2)
+  /// Shown on the menu and orderable.
+  isAvailable Boolean  @default(true) @map("is_available")
+  /// Soft delete / hidden from menu. Archived products stay referenced by old orders.
+  isArchived  Boolean  @default(false) @map("is_archived")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems OrderItem[]
+
+  @@unique([categoryId, name])
+  @@index([categoryId, isArchived, isAvailable, sortOrder])
+  @@map("products")
+}
+
+// -----------------------------------------------------------------------------
+// Orders (pre-orders, pickup at the café – NO delivery)
+// -----------------------------------------------------------------------------
+
+model Order {
+  id                 String      @id @default(uuid()) @db.Uuid
+  /// Human-readable code: DIO-YYYYMMDD-XXXX (date = arrival date, Casablanca TZ,
+  /// XXXX = daily sequence padded to 4). Unique.
+  code               String      @unique
+  clientId           String      @map("client_id") @db.Uuid
+  status             OrderStatus @default(PENDING)
+  /// Planned arrival instant (UTC). Must fall within opening hours (Casablanca TZ).
+  arrivalAt          DateTime    @map("arrival_at") @db.Timestamptz(3)
+  /// Number of people expected (optional, 1..20).
+  partySize          Int?        @map("party_size")
+  clientNote         String?     @map("client_note")
+  /// Reason shown to the client when REFUSED/CANCELLED by admin.
+  statusReason       String?     @map("status_reason")
+  /// INTERNAL ONLY. Sum of item lineTotal; NULL if at least one item has no price.
+  totalAmount        Decimal?    @map("total_amount") @db.Decimal(10, 2)
+  acceptedAt         DateTime?   @map("accepted_at") @db.Timestamptz(3)
+  readyAt            DateTime?   @map("ready_at") @db.Timestamptz(3)
+  completedAt        DateTime?   @map("completed_at") @db.Timestamptz(3)
+  cancelledAt        DateTime?   @map("cancelled_at") @db.Timestamptz(3)
+  /// Match being shown at the café at arrival time, if any (for match-impact analytics).
+  matchId            String?     @map("match_id") @db.Uuid
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  client        User                 @relation("OrderClient", fields: [clientId], references: [id], onDelete: Restrict)
+  match         Match?               @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
+
+  @@index([clientId, createdAt])
+  @@index([status, arrivalAt])
+  @@index([arrivalAt])
+  @@index([createdAt])
+  @@index([matchId])
+  @@map("orders")
+}
+
+/// Snapshot of the product at order creation time.
+model OrderItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  productId   String?  @map("product_id") @db.Uuid
+  productName String   @map("product_name") // snapshot
+  categoryName String  @map("category_name") // snapshot
+  /// INTERNAL ONLY. Snapshot of Product.price at creation (nullable).
+  unitPrice   Decimal? @map("unit_price") @db.Decimal(10, 2)
+  quantity    Int // 1..50
+  /// INTERNAL ONLY. unitPrice * quantity, NULL if unitPrice is NULL.
+  lineTotal   Decimal? @map("line_total") @db.Decimal(10, 2)
+  note        String?
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id         String       @id @default(uuid()) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  fromStatus OrderStatus? @map("from_status") // NULL for creation
+  toStatus   OrderStatus  @map("to_status")
+  actorType  ActorType    @map("actor_type")
+  actorId    String?      @map("actor_id") @db.Uuid
+  reason     String?
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
+}
+
+// -----------------------------------------------------------------------------
+// Sports (API-Football cache – never invent matches)
+// -----------------------------------------------------------------------------
+
+model Match {
+  id               String      @id @default(uuid()) @db.Uuid
+  /// API-Football fixture id. Every Match row comes from the API.
+  externalId       Int         @unique @map("external_id")
+  provider         String      @default("api-football")
+  competition      String
+  competitionId    Int?        @map("competition_id")
+  competitionLogo  String?     @map("competition_logo")
+  season           Int?
+  round            String?
+  homeTeam         String      @map("home_team")
+  homeTeamLogo     String?     @map("home_team_logo")
+  awayTeam         String      @map("away_team")
+  awayTeamLogo     String?     @map("away_team_logo")
+  kickoffAt        DateTime    @map("kickoff_at") @db.Timestamptz(3)
+  status           MatchStatus @default(SCHEDULED)
+  /// Raw provider short status (NS, 1H, FT…).
+  statusShort      String?     @map("status_short")
+  elapsed          Int?
+  homeScore        Int?        @map("home_score")
+  awayScore        Int?        @map("away_score")
+  venue            String?
+  /// Admin curation
+  isFeatured       Boolean     @default(false) @map("is_featured")
+  isHidden         Boolean     @default(false) @map("is_hidden")
+  /// Admin text shown on the homepage, e.g. "Diffusion sur grand écran, venez tôt !"
+  announcement     String?
+  rawPayload       Json?       @map("raw_payload")
+  lastSyncedAt     DateTime    @default(now()) @map("last_synced_at") @db.Timestamptz(3)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orders Order[]
+
+  @@index([kickoffAt])
+  @@index([isHidden, isFeatured, kickoffAt])
+  @@index([competitionId])
+  @@map("matches")
+}
+
+/// Log of each sync with API-Football (quota tracking, debugging).
+model SportsSyncLog {
+  id          String    @id @default(uuid()) @db.Uuid
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt  DateTime? @map("finished_at") @db.Timestamptz(3)
+  success     Boolean   @default(false)
+  fetched     Int       @default(0)
+  upserted    Int       @default(0)
+  error       String?
+  triggeredBy String?   @map("triggered_by") // "cron" | admin user id
+
+  @@index([startedAt])
+  @@map("sports_sync_logs")
+}
+
+// -----------------------------------------------------------------------------
+// Café settings (single row, id = 1)
+// -----------------------------------------------------------------------------
+
+model CafeSettings {
+  id          Int     @id @default(1)
+  name        String  @default("Café Diouan")
+  logoUrl     String? @map("logo_url")
+  description String?
+  address     String? // e.g. "Nahda 1, Rabat" – exact street filled by admin
+  city        String  @default("Rabat")
+  mapsUrl     String? @map("maps_url")
+  latitude    Decimal? @db.Decimal(9, 6)
+  longitude   Decimal? @db.Decimal(9, 6)
+  phone       String?
+  whatsapp    String?
+  email       String?
+  /// { "instagram": "https://…", "facebook": "https://…", "tiktok": "https://…" }
+  socials     Json    @default("{}")
+  timezone    String  @default("Africa/Casablanca")
+  /// See docs/ARCHITECTURE.md §6.1. Keys monday..sunday, value = array of
+  /// intervals { "open": "HH:mm", "close": "HH:mm" }; [] = closed.
+  /// close <= open means the interval ends the next day (e.g. 18:00 → 01:00).
+  openingHours Json   @map("opening_hours")
+  /// { "heroTitle", "heroSubtitle", "heroImageUrl", "about", "highlights": [{ "title", "text", "icon" }], "gallery": [url] }
+  homepageContent Json @default("{}") @map("homepage_content")
+
+  /// Ordering rules
+  acceptingOrders          Boolean @default(true) @map("accepting_orders")
+  orderMinLeadMinutes      Int     @default(15) @map("order_min_lead_minutes")
+  orderMaxDaysAhead        Int     @default(7) @map("order_max_days_ahead")
+  maxItemsPerOrder         Int     @default(30) @map("max_items_per_order")
+  /// Cancellation rule: client may cancel only while PENDING, only if enabled,
+  /// and only if now <= arrivalAt - clientCancelMinMinutesBefore.
+  clientCancelEnabled       Boolean @default(true) @map("client_cancel_enabled")
+  clientCancelMinMinutesBefore Int  @default(30) @map("client_cancel_min_minutes_before")
+
+  /// API-Football league ids to sync, e.g. [200, 2, 39, 140] (Botola, UCL, PL, LaLiga).
+  followedLeagues Json @default("[]") @map("followed_leagues")
+
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("cafe_settings")
+}
+
+// -----------------------------------------------------------------------------
+// AI predictions (results computed by the Python service, cached by Node)
+// -----------------------------------------------------------------------------
+
+model Prediction {
+  id           String         @id @default(uuid()) @db.Uuid
+  type         PredictionType
+  /// Optional scope
+  productId    String?        @map("product_id") @db.Uuid
+  userId       String?        @map("user_id") @db.Uuid
+  targetDate   DateTime?      @map("target_date") @db.Date
+  horizonDays  Int?           @map("horizon_days")
+  /// Full JSON response from the AI service (status ok only; insufficient_data is not stored).
+  payload      Json
+  modelVersion String?        @map("model_version")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([type, createdAt])
+  @@index([type, targetDate])
+  @@map("predictions")
+}
+
+// -----------------------------------------------------------------------------
+// Notifications (persisted + pushed via Socket.IO)
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  title     String
+  message   String
+  /// e.g. { "orderId": "…", "orderCode": "DIO-…", "status": "ACCEPTED" }
+  data      Json?
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
