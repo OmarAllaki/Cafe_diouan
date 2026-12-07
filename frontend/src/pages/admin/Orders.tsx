@@ -23,19 +23,26 @@ import {
 import { OrderStatusBadge } from '../../components/admin/OrderStatusBadge';
 import { formatDateTime, formatMoneyMad } from '../../components/admin/formatters';
 import { useAdminSocket } from '../../components/admin/AdminSocketContext';
+import { useLanguage } from '../../context/LanguageContext';
+import {
+  translateCategory,
+  translateOrderStatus,
+  translateProduct,
+} from '../../utils/translateCatalog';
 
-const STATUS_TABS: Array<{ value: OrderStatus | ''; label: string }> = [
-  { value: '', label: 'Toutes' },
-  { value: 'PENDING', label: 'En attente' },
-  { value: 'ACCEPTED', label: 'Acceptées' },
-  { value: 'PREPARING', label: 'En préparation' },
-  { value: 'READY', label: 'Prêtes' },
-  { value: 'COMPLETED', label: 'Terminées' },
-  { value: 'REFUSED', label: 'Refusées' },
-  { value: 'CANCELLED', label: 'Annulées' },
+const STATUS_TABS: Array<{ value: OrderStatus | ''; labelFr: string }> = [
+  { value: '', labelFr: 'Toutes' },
+  { value: 'PENDING', labelFr: 'En attente' },
+  { value: 'ACCEPTED', labelFr: 'Acceptées' },
+  { value: 'PREPARING', labelFr: 'En préparation' },
+  { value: 'READY', labelFr: 'Prêtes' },
+  { value: 'COMPLETED', labelFr: 'Terminées' },
+  { value: 'REFUSED', labelFr: 'Refusées' },
+  { value: 'CANCELLED', labelFr: 'Annulées' },
 ];
 
 export default function Orders() {
+  const { lang, t } = useLanguage();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
@@ -61,6 +68,26 @@ export default function Orders() {
 
   const { lastOrderEventAt } = useAdminSocket();
 
+  const formatMoney = (amount: string | number | null | undefined) => {
+    if (amount === null || amount === undefined || amount === '' || Number.isNaN(Number(amount))) {
+      return t('Non défini', 'غير محدد');
+    }
+    return formatMoneyMad(amount);
+  };
+
+  const formatActorType = (actorType: 'CLIENT' | 'ADMIN' | 'SYSTEM') => {
+    switch (actorType) {
+      case 'CLIENT':
+        return t('Client', 'الزبون');
+      case 'ADMIN':
+        return t('Admin', 'الإدارة');
+      case 'SYSTEM':
+        return t('Système', 'النظام');
+      default:
+        return actorType;
+    }
+  };
+
   const fetchOrders = useCallback(
     async (page = 1) => {
       setLoading(true);
@@ -75,12 +102,17 @@ export default function Orders() {
         setOrders(res.items);
         setPagination(res.pagination);
       } catch (err) {
-        toast.error(getApiErrorMessage(err, 'Erreur lors du chargement des commandes.'));
+        toast.error(
+          getApiErrorMessage(
+            err,
+            t('Erreur lors du chargement des commandes.', 'حدث خطأ أثناء تحميل الطلبات.')
+          )
+        );
       } finally {
         setLoading(false);
       }
     },
-    [statusFilter, search, dateFilter]
+    [statusFilter, search, dateFilter, t]
   );
 
   useEffect(() => {
@@ -93,7 +125,12 @@ export default function Orders() {
       const fullOrder = await getAdminOrderById(orderId);
       setSelectedOrder(fullOrder);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Impossible de charger les détails.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Impossible de charger les détails.', 'تعذر تحميل تفاصيل الطلب.')
+        )
+      );
     } finally {
       setDetailLoading(false);
     }
@@ -110,7 +147,9 @@ export default function Orders() {
         status: nextStatus,
         reason: reason?.trim() || undefined,
       });
-      toast.success(`Commande ${updated.code} mise à jour.`);
+      toast.success(
+        t(`Commande ${updated.code} mise à jour.`, `تم تحديث الطلب ${updated.code}.`)
+      );
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updated } : o)));
       if (selectedOrder?.id === orderId) {
         const full = await getAdminOrderById(orderId);
@@ -119,7 +158,12 @@ export default function Orders() {
       setReasonModal(null);
       setReasonText('');
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Action impossible sur cette commande.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Action impossible sur cette commande.', 'تعذر تنفيذ هذا الإجراء على هذا الطلب.')
+        )
+      );
     } finally {
       setActionLoadingId(null);
     }
@@ -138,7 +182,7 @@ export default function Orders() {
               onClick={() => void handleStatusChange(order.id, 'ACCEPTED')}
               className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-medium text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30 disabled:opacity-50"
             >
-              <Check className="h-3.5 w-3.5" /> Accepter
+              <Check className="h-3.5 w-3.5" /> {t('Accepter', 'قبول')}
             </button>
             <button
               type="button"
@@ -153,7 +197,7 @@ export default function Orders() {
               }}
               className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-2.5 py-1 text-xs font-medium text-rose-300 border border-rose-400/30 hover:bg-rose-500/30 disabled:opacity-50"
             >
-              <XCircle className="h-3.5 w-3.5" /> Refuser
+              <XCircle className="h-3.5 w-3.5" /> {t('Refuser', 'رفض')}
             </button>
           </div>
         );
@@ -166,7 +210,7 @@ export default function Orders() {
               onClick={() => void handleStatusChange(order.id, 'PREPARING')}
               className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/20 px-2.5 py-1 text-xs font-medium text-indigo-300 border border-indigo-400/30 hover:bg-indigo-500/30 disabled:opacity-50"
             >
-              <ChefHat className="h-3.5 w-3.5" /> Préparer
+              <ChefHat className="h-3.5 w-3.5" /> {t('Préparer', 'تحضير')}
             </button>
             <button
               type="button"
@@ -174,7 +218,7 @@ export default function Orders() {
               onClick={() => void handleStatusChange(order.id, 'READY')}
               className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-medium text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30 disabled:opacity-50"
             >
-              <PackageCheck className="h-3.5 w-3.5" /> Prête
+              <PackageCheck className="h-3.5 w-3.5" /> {t('Prête', 'جاهز')}
             </button>
           </div>
         );
@@ -186,7 +230,7 @@ export default function Orders() {
             onClick={() => void handleStatusChange(order.id, 'READY')}
             className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-medium text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/30 disabled:opacity-50"
           >
-            <PackageCheck className="h-3.5 w-3.5" /> Prête
+            <PackageCheck className="h-3.5 w-3.5" /> {t('Prête', 'جاهز')}
           </button>
         );
       case 'READY':
@@ -197,7 +241,7 @@ export default function Orders() {
             onClick={() => void handleStatusChange(order.id, 'COMPLETED')}
             className="inline-flex items-center gap-1 rounded-lg bg-teal-500/20 px-2.5 py-1 text-xs font-medium text-teal-200 border border-teal-400/30 hover:bg-teal-500/30 disabled:opacity-50"
           >
-            <CheckCheck className="h-3.5 w-3.5" /> Terminer
+            <CheckCheck className="h-3.5 w-3.5" /> {t('Terminer', 'إنهاء')}
           </button>
         );
       default:
@@ -209,9 +253,14 @@ export default function Orders() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[#F5EFE6]">Gestion des commandes</h1>
+          <h1 className="text-2xl font-bold text-[#F5EFE6]">
+            {t('Gestion des commandes', 'إدارة الطلبات')}
+          </h1>
           <p className="mt-1 text-sm text-[#F5EFE6]/65">
-            Validez, préparez et suivez les pré-commandes des clients.
+            {t(
+              'Validez, préparez et suivez les pré-commandes des clients.',
+              'تحقق من الطلبات المسبقة للزبائن وقم بتحضيرها ومتابعتها.'
+            )}
           </p>
         </div>
         <button
@@ -220,7 +269,7 @@ export default function Orders() {
           className="inline-flex items-center gap-2 self-start rounded-xl border border-[#D4AF37]/30 bg-[#081322] px-3.5 py-2 text-xs font-medium text-[#D4AF37] hover:bg-[#D4AF37]/10"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Actualiser
+          {t('Actualiser', 'تحديث')}
         </button>
       </div>
 
@@ -229,9 +278,15 @@ export default function Orders() {
         <div className="flex flex-wrap gap-1.5">
           {STATUS_TABS.map((tab) => {
             const active = statusFilter === tab.value;
+            const tabLabel =
+              lang === 'ar'
+                ? tab.value
+                  ? translateOrderStatus(tab.value, lang)
+                  : 'الكل'
+                : tab.labelFr;
             return (
               <button
-                key={tab.label}
+                key={tab.value || 'ALL'}
                 type="button"
                 onClick={() => setStatusFilter(tab.value)}
                 className={`rounded-xl px-3 py-1.5 text-xs font-medium transition ${
@@ -240,7 +295,7 @@ export default function Orders() {
                     : 'bg-white/5 text-[#F5EFE6]/75 hover:bg-white/10'
                 }`}
               >
-                {tab.label}
+                {tabLabel}
               </button>
             );
           })}
@@ -248,20 +303,23 @@ export default function Orders() {
 
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#F5EFE6]/45" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#F5EFE6]/45" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher par N° commande (DIO-...), nom ou username..."
-              className="w-full rounded-xl border border-white/10 bg-[#0B192C] py-2 pl-9 pr-3 text-sm text-[#F5EFE6] placeholder:text-[#F5EFE6]/40 focus:border-[#D4AF37] focus:outline-none"
+              placeholder={t(
+                'Rechercher par N° commande (DIO-...), nom ou username...',
+                'البحث برقم الطلب (DIO-...) أو الاسم أو اسم المستخدم...'
+              )}
+              className="w-full rounded-xl border border-white/10 bg-[#0B192C] py-2 ps-9 pe-3 text-sm text-[#F5EFE6] placeholder:text-[#F5EFE6]/40 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <input
             type="date"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
-            aria-label="Filtrer par date d'arrivée"
+            aria-label={t("Filtrer par date d'arrivée", 'تصفية حسب تاريخ الوصول')}
             className="rounded-xl border border-white/10 bg-[#0B192C] px-3 py-2 text-sm text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
           />
           {dateFilter && (
@@ -270,7 +328,7 @@ export default function Orders() {
               onClick={() => setDateFilter('')}
               className="rounded-xl border border-white/10 px-3 py-2 text-xs text-[#F5EFE6]/70 hover:bg-white/5"
             >
-              Effacer date
+              {t('Effacer date', 'مسح التاريخ')}
             </button>
           )}
         </div>
@@ -279,30 +337,33 @@ export default function Orders() {
       {/* Table */}
       <div className="overflow-hidden rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 shadow-lg">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-start text-sm">
             <thead className="border-b border-white/10 bg-[#0B192C]/80 text-xs uppercase tracking-wider text-[#D4AF37]">
               <tr>
-                <th className="px-4 py-3.5">Commande</th>
-                <th className="px-4 py-3.5">Client</th>
-                <th className="px-4 py-3.5">Produits</th>
-                <th className="px-4 py-3.5">Commandée le</th>
-                <th className="px-4 py-3.5">Arrivée prévue</th>
-                <th className="px-4 py-3.5">Note</th>
-                <th className="px-4 py-3.5">Statut</th>
-                <th className="px-4 py-3.5 text-right">Actions</th>
+                <th className="px-4 py-3.5">{t('Commande', 'الطلب')}</th>
+                <th className="px-4 py-3.5">{t('Client', 'الزبون')}</th>
+                <th className="px-4 py-3.5">{t('Produits', 'المنتجات')}</th>
+                <th className="px-4 py-3.5">{t('Commandée le', 'تاريخ الطلب')}</th>
+                <th className="px-4 py-3.5">{t('Arrivée prévue', 'الوصول المتوقع')}</th>
+                <th className="px-4 py-3.5">{t('Note', 'ملاحظة')}</th>
+                <th className="px-4 py-3.5">{t('Statut', 'الحالة')}</th>
+                <th className="px-4 py-3.5 text-end">{t('Actions', 'الإجراءات')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {loading && orders.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-10 text-center text-[#F5EFE6]/60">
-                    Chargement des commandes...
+                    {t('Chargement des commandes...', 'جاري تحميل الطلبات...')}
                   </td>
                 </tr>
               ) : orders.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-10 text-center text-[#F5EFE6]/60">
-                    Aucune commande ne correspond à ces critères.
+                    {t(
+                      'Aucune commande ne correspond à ces critères.',
+                      'لا توجد طلبات تطابق هذه المعايير.'
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -312,7 +373,7 @@ export default function Orders() {
                       {order.code}
                       {order.totalAmount && (
                         <div className="mt-0.5 font-sans text-[11px] font-normal text-[#F5EFE6]/60">
-                          {formatMoneyMad(order.totalAmount)}
+                          {formatMoney(order.totalAmount)}
                         </div>
                       )}
                     </td>
@@ -330,12 +391,15 @@ export default function Orders() {
                         {order.items.slice(0, 3).map((item) => (
                           <li key={item.id}>
                             <span className="font-semibold text-[#D4AF37]">{item.quantity}×</span>{' '}
-                            {item.productName}
+                            {translateProduct(item.productName, lang)}
                           </li>
                         ))}
                         {order.items.length > 3 && (
                           <li className="text-[#F5EFE6]/50">
-                            +{order.items.length - 3} autre(s)...
+                            {t(
+                              `+${order.items.length - 3} autre(s)...`,
+                              `+${order.items.length - 3} أخرى...`
+                            )}
                           </li>
                         )}
                       </ul>
@@ -347,7 +411,9 @@ export default function Orders() {
                       {formatDateTime(order.arrivalAt)}
                       {order.partySize ? (
                         <div className="text-[11px] text-[#F5EFE6]/55">
-                          {order.partySize} pers.
+                          {order.partySize === 1
+                            ? t('1 pers.', 'شخص واحد')
+                            : t(`${order.partySize} pers.`, `${order.partySize} أشخاص`)}
                         </div>
                       ) : null}
                     </td>
@@ -364,7 +430,7 @@ export default function Orders() {
                           type="button"
                           onClick={() => void openOrderDetails(order.id)}
                           className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-[#F5EFE6]/80 hover:border-[#D4AF37]/40 hover:text-[#D4AF37]"
-                          title="Voir le détail"
+                          title={t('Voir le détail', 'عرض التفاصيل')}
                         >
                           <Eye className="h-4 w-4" />
                         </button>
@@ -381,7 +447,10 @@ export default function Orders() {
         {pagination.totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-white/10 px-4 py-3 text-xs text-[#F5EFE6]/70">
             <span>
-              Page {pagination.page} sur {pagination.totalPages} ({pagination.total} commandes)
+              {t(
+                `Page ${pagination.page} sur ${pagination.totalPages} (${pagination.total} commandes)`,
+                `الصفحة ${pagination.page} من ${pagination.totalPages} (${pagination.total} طلب)`
+              )}
             </span>
             <div className="flex gap-2">
               <button
@@ -390,7 +459,7 @@ export default function Orders() {
                 onClick={() => void fetchOrders(pagination.page - 1)}
                 className="rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5 disabled:opacity-40"
               >
-                Précédent
+                {t('Précédent', 'السابق')}
               </button>
               <button
                 type="button"
@@ -398,7 +467,7 @@ export default function Orders() {
                 onClick={() => void fetchOrders(pagination.page + 1)}
                 className="rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5 disabled:opacity-40"
               >
-                Suivant
+                {t('Suivant', 'التالي')}
               </button>
             </div>
           </div>
@@ -410,7 +479,9 @@ export default function Orders() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#D4AF37]/30 bg-[#081322] p-6 shadow-2xl">
             {detailLoading && !selectedOrder ? (
-              <p className="py-8 text-center text-sm text-[#F5EFE6]/70">Chargement...</p>
+              <p className="py-8 text-center text-sm text-[#F5EFE6]/70">
+                {t('Chargement...', 'جاري التحميل...')}
+              </p>
             ) : selectedOrder ? (
               <div className="space-y-5">
                 <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
@@ -422,7 +493,8 @@ export default function Orders() {
                       <OrderStatusBadge status={selectedOrder.status} size="md" />
                     </div>
                     <p className="mt-1 text-xs text-[#F5EFE6]/60">
-                      Créée le {formatDateTime(selectedOrder.createdAt)} · Arrivée prévue le{' '}
+                      {t('Créée le', 'تم الإنشاء في')} {formatDateTime(selectedOrder.createdAt)} ·{' '}
+                      {t('Arrivée prévue le', 'الوصول المتوقع في')}{' '}
                       <span className="font-semibold text-emerald-300">
                         {formatDateTime(selectedOrder.arrivalAt)}
                       </span>
@@ -431,6 +503,7 @@ export default function Orders() {
                   <button
                     type="button"
                     onClick={() => setSelectedOrder(null)}
+                    aria-label={t('Fermer', 'إغلاق')}
                     className="rounded-lg p-1.5 text-[#F5EFE6]/60 hover:bg-white/10"
                   >
                     <X className="h-5 w-5" />
@@ -441,7 +514,7 @@ export default function Orders() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="rounded-xl border border-white/10 bg-[#0B192C]/70 p-4">
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-                      Client
+                      {t('Client', 'الزبون')}
                     </p>
                     <p className="mt-1.5 font-semibold text-[#F5EFE6]">
                       {selectedOrder.client.firstName} {selectedOrder.client.lastName}
@@ -451,23 +524,27 @@ export default function Orders() {
                       <p className="text-xs text-[#F5EFE6]/65">{selectedOrder.client.email}</p>
                     )}
                     {selectedOrder.client.phone && (
-                      <p className="text-xs text-[#F5EFE6]/65">Tél : {selectedOrder.client.phone}</p>
+                      <p className="text-xs text-[#F5EFE6]/65">
+                        {t('Tél :', 'الهاتف:')} {selectedOrder.client.phone}
+                      </p>
                     )}
                   </div>
 
                   <div className="rounded-xl border border-white/10 bg-[#0B192C]/70 p-4">
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-                      Détails d&apos;accueil
+                      {t("Détails d'accueil", 'تفاصيل الاستقبال')}
                     </p>
                     <p className="mt-1.5 text-sm text-[#F5EFE6]">
-                      Personnes : {selectedOrder.partySize ?? 'Non précisé'}
+                      {t('Personnes :', 'عدد الأشخاص:')}{' '}
+                      {selectedOrder.partySize ?? t('Non précisé', 'غير محدد')}
                     </p>
                     <p className="mt-1 text-xs text-[#F5EFE6]/75">
-                      Note client : {selectedOrder.clientNote || 'Aucune'}
+                      {t('Note client :', 'ملاحظة الزبون:')}{' '}
+                      {selectedOrder.clientNote || t('Aucune', 'لا توجد')}
                     </p>
                     {selectedOrder.statusReason && (
                       <p className="mt-1 text-xs text-rose-300">
-                        Motif : {selectedOrder.statusReason}
+                        {t('Motif :', 'السبب:')} {selectedOrder.statusReason}
                       </p>
                     )}
                   </div>
@@ -475,21 +552,29 @@ export default function Orders() {
 
                 {/* Items */}
                 <div className="overflow-hidden rounded-xl border border-white/10">
-                  <table className="w-full text-left text-sm">
+                  <table className="w-full text-start text-sm">
                     <thead className="bg-[#0B192C] text-xs uppercase text-[#F5EFE6]/60">
                       <tr>
-                        <th className="px-4 py-2.5">Produit</th>
-                        <th className="px-4 py-2.5 text-center">Qté</th>
-                        <th className="px-4 py-2.5 text-right">Prix unit. (interne)</th>
-                        <th className="px-4 py-2.5 text-right">Sous-total</th>
+                        <th className="px-4 py-2.5">{t('Produit', 'المنتج')}</th>
+                        <th className="px-4 py-2.5 text-center">{t('Qté', 'الكمية')}</th>
+                        <th className="px-4 py-2.5 text-end">
+                          {t('Prix unit. (interne)', 'سعر الوحدة (داخلي)')}
+                        </th>
+                        <th className="px-4 py-2.5 text-end">
+                          {t('Sous-total', 'المجموع الفرعي')}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
                       {selectedOrder.items.map((item) => (
                         <tr key={item.id}>
                           <td className="px-4 py-2.5">
-                            <p className="font-medium text-[#F5EFE6]">{item.productName}</p>
-                            <p className="text-xs text-[#F5EFE6]/50">{item.categoryName}</p>
+                            <p className="font-medium text-[#F5EFE6]">
+                              {translateProduct(item.productName, lang)}
+                            </p>
+                            <p className="text-xs text-[#F5EFE6]/50">
+                              {translateCategory(item.categoryName, lang)}
+                            </p>
                             {item.note && (
                               <p className="text-xs italic text-amber-300/80">« {item.note} »</p>
                             )}
@@ -497,22 +582,22 @@ export default function Orders() {
                           <td className="px-4 py-2.5 text-center font-semibold text-[#D4AF37]">
                             {item.quantity}
                           </td>
-                          <td className="px-4 py-2.5 text-right text-xs text-[#F5EFE6]/70">
-                            {formatMoneyMad(item.unitPrice)}
+                          <td className="px-4 py-2.5 text-end text-xs text-[#F5EFE6]/70">
+                            {formatMoney(item.unitPrice)}
                           </td>
-                          <td className="px-4 py-2.5 text-right text-xs font-medium text-[#F5EFE6]">
-                            {formatMoneyMad(item.lineTotal)}
+                          <td className="px-4 py-2.5 text-end text-xs font-medium text-[#F5EFE6]">
+                            {formatMoney(item.lineTotal)}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot className="border-t border-white/10 bg-[#0B192C]/60">
                       <tr>
-                        <td colSpan={3} className="px-4 py-2.5 text-right text-xs font-semibold">
-                          Total interne :
+                        <td colSpan={3} className="px-4 py-2.5 text-end text-xs font-semibold">
+                          {t('Total interne :', 'المجموع الداخلي:')}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-bold text-[#D4AF37]">
-                          {formatMoneyMad(selectedOrder.totalAmount)}
+                        <td className="px-4 py-2.5 text-end font-bold text-[#D4AF37]">
+                          {formatMoney(selectedOrder.totalAmount)}
                         </td>
                       </tr>
                     </tfoot>
@@ -535,7 +620,7 @@ export default function Orders() {
                       }}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-400/30 bg-slate-500/15 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-500/25"
                     >
-                      Annuler la commande
+                      {t('Annuler la commande', 'إلغاء الطلب')}
                     </button>
                   </div>
                 )}
@@ -544,7 +629,7 @@ export default function Orders() {
                 {selectedOrder.statusHistory && selectedOrder.statusHistory.length > 0 && (
                   <div className="border-t border-white/10 pt-4">
                     <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-                      Historique des statuts
+                      {t('Historique des statuts', 'سجل الحالات')}
                     </p>
                     <ul className="space-y-2 text-xs">
                       {selectedOrder.statusHistory.map((h, i) => (
@@ -553,9 +638,15 @@ export default function Orders() {
                           className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2"
                         >
                           <span>
-                            {h.fromStatus ? `${h.fromStatus} → ` : ''}
-                            <strong className="text-[#D4AF37]">{h.toStatus}</strong>
-                            <span className="ml-2 text-[#F5EFE6]/55">({h.actorType})</span>
+                            {h.fromStatus
+                              ? `${translateOrderStatus(h.fromStatus, lang)} ${lang === 'ar' ? '←' : '→'} `
+                              : ''}
+                            <strong className="text-[#D4AF37]">
+                              {translateOrderStatus(h.toStatus, lang)}
+                            </strong>
+                            <span className="ms-2 text-[#F5EFE6]/55">
+                              ({formatActorType(h.actorType)})
+                            </span>
                             {h.reason ? ` — ${h.reason}` : ''}
                           </span>
                           <span className="text-[#F5EFE6]/55">{formatDateTime(h.createdAt)}</span>
@@ -576,17 +667,23 @@ export default function Orders() {
           <div className="w-full max-w-md rounded-2xl border border-[#D4AF37]/30 bg-[#081322] p-6 shadow-2xl">
             <h3 className="text-lg font-bold text-[#F5EFE6]">
               {reasonModal.targetStatus === 'REFUSED'
-                ? `Refuser ${reasonModal.code}`
-                : `Annuler ${reasonModal.code}`}
+                ? t(`Refuser ${reasonModal.code}`, `رفض ${reasonModal.code}`)
+                : t(`Annuler ${reasonModal.code}`, `إلغاء ${reasonModal.code}`)}
             </h3>
             <p className="mt-1 text-xs text-[#F5EFE6]/65">
-              Vous pouvez indiquer un motif (optionnel) qui sera visible par le client.
+              {t(
+                'Vous pouvez indiquer un motif (optionnel) qui sera visible par le client.',
+                'يمكنك إضافة سبب (اختياري) سيظهر للزبون.'
+              )}
             </p>
             <textarea
               rows={3}
               value={reasonText}
               onChange={(e) => setReasonText(e.target.value)}
-              placeholder="Ex : Produit en rupture, table indisponible..."
+              placeholder={t(
+                'Ex : Produit en rupture, table indisponible...',
+                'مثال: المنتج غير متوفر، لا توجد طاولة متاحة...'
+              )}
               className="mt-4 w-full rounded-xl border border-white/15 bg-[#0B192C] p-3 text-sm text-[#F5EFE6] placeholder:text-[#F5EFE6]/40 focus:border-[#D4AF37] focus:outline-none"
             />
             <div className="mt-4 flex justify-end gap-2">
@@ -595,7 +692,7 @@ export default function Orders() {
                 onClick={() => setReasonModal(null)}
                 className="rounded-xl border border-white/15 px-4 py-2 text-xs font-medium text-[#F5EFE6]/80 hover:bg-white/5"
               >
-                Fermer
+                {t('Fermer', 'إغلاق')}
               </button>
               <button
                 type="button"
@@ -609,7 +706,7 @@ export default function Orders() {
                 }
                 className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-600 disabled:opacity-50"
               >
-                Confirmer
+                {t('Confirmer', 'تأكيد')}
               </button>
             </div>
           </div>

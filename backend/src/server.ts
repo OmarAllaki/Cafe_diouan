@@ -12,9 +12,12 @@ const httpServer = http.createServer(app);
 initSocketIO(httpServer);
 
 if (env.NODE_ENV !== 'test') {
+  void syncMatches('startup').catch((err) => {
+    console.error('[STARTUP] Match sync failed:', err instanceof Error ? err.message : err);
+  });
+
   if (cron.validate(env.SPORTS_SYNC_CRON)) {
     cron.schedule(env.SPORTS_SYNC_CRON, async () => {
-      if (!env.API_FOOTBALL_KEY) return;
       try {
         await syncMatches('cron');
       } catch (err) {
@@ -24,7 +27,6 @@ if (env.NODE_ENV !== 'test') {
   }
 
   cron.schedule('*/2 * * * *', async () => {
-    if (!env.API_FOOTBALL_KEY) return;
     try {
       if (await hasLiveOrImminentMatch()) {
         await syncMatches('cron-live');

@@ -12,12 +12,16 @@ import {
 } from '../../services/adminApi';
 import { OrderStatusBadge } from '../../components/admin/OrderStatusBadge';
 import {
+  CASABLANCA_TZ,
   formatDateOnly,
   formatDateTime,
   formatMoneyMad,
 } from '../../components/admin/formatters';
+import { useLanguage } from '../../context/LanguageContext';
+import { translateProduct } from '../../utils/translateCatalog';
 
 export default function Customers() {
+  const { lang, t } = useLanguage();
   const [customers, setCustomers] = useState<AdminCustomer[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
@@ -33,6 +37,26 @@ export default function Customers() {
   const [notesDraft, setNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
 
+  const formatCustomerDate = (iso: string | null | undefined) => {
+    if (lang !== 'ar') return formatDateOnly(iso);
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat('ar-MA', {
+      timeZone: CASABLANCA_TZ,
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(d);
+  };
+
+  const formatMoney = (amount: string | number | null | undefined) => {
+    if (amount === null || amount === undefined || amount === '' || Number.isNaN(Number(amount))) {
+      return t('Non défini', 'غير محدد');
+    }
+    return formatMoneyMad(amount);
+  };
+
   const loadCustomers = useCallback(
     async (page = 1) => {
       setLoading(true);
@@ -45,12 +69,17 @@ export default function Customers() {
         setCustomers(res.items);
         setPagination(res.pagination);
       } catch (err) {
-        toast.error(getApiErrorMessage(err, 'Erreur lors du chargement des clients.'));
+        toast.error(
+          getApiErrorMessage(
+            err,
+            t('Erreur lors du chargement des clients.', 'حدث خطأ أثناء تحميل قائمة العملاء.')
+          )
+        );
       } finally {
         setLoading(false);
       }
     },
-    [search]
+    [search, t]
   );
 
   useEffect(() => {
@@ -64,7 +93,12 @@ export default function Customers() {
       setSelectedCustomer(detail);
       setNotesDraft(detail.notes ?? '');
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Impossible de charger la fiche client.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Impossible de charger la fiche client.', 'تعذر تحميل ملف الزبون.')
+        )
+      );
     } finally {
       setDetailLoading(false);
     }
@@ -81,9 +115,18 @@ export default function Customers() {
       if (selectedCustomer?.id === customer.id) {
         setSelectedCustomer((prev) => (prev ? { ...prev, isActive: updated.isActive } : null));
       }
-      toast.success(updated.isActive ? 'Compte activé.' : 'Compte désactivé.');
+      toast.success(
+        updated.isActive
+          ? t('Compte activé.', 'تم تفعيل الحساب.')
+          : t('Compte désactivé.', 'تم تعطيل الحساب.')
+      );
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Impossible de modifier ce compte.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Impossible de modifier ce compte.', 'تعذر تعديل هذا الحساب.')
+        )
+      );
     }
   };
 
@@ -95,9 +138,14 @@ export default function Customers() {
         notes: notesDraft.trim() || null,
       });
       setSelectedCustomer((prev) => (prev ? { ...prev, notes: notesDraft.trim() || null } : null));
-      toast.success('Notes internes enregistrées.');
+      toast.success(t('Notes internes enregistrées.', 'تم حفظ الملاحظات الداخلية.'));
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Erreur lors de l’enregistrement des notes.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Erreur lors de l’enregistrement des notes.', 'حدث خطأ أثناء حفظ الملاحظات.')
+        )
+      );
     } finally {
       setSavingNotes(false);
     }
@@ -106,22 +154,28 @@ export default function Customers() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#F5EFE6]">Clients</h1>
+        <h1 className="text-2xl font-bold text-[#F5EFE6]">{t('Clients', 'العملاء')}</h1>
         <p className="mt-1 text-sm text-[#F5EFE6]/65">
-          Consultez les comptes clients, leur historique de commandes et leurs préférences.
+          {t(
+            'Consultez les comptes clients, leur historique de commandes et leurs préférences.',
+            'اطّلع على حسابات العملاء وسجل طلباتهم وتفضيلاتهم.'
+          )}
         </p>
       </div>
 
       {/* Search */}
       <div className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-4">
         <div className="relative max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#F5EFE6]/45" />
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#F5EFE6]/45" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher par nom, email ou username..."
-            className="w-full rounded-xl border border-white/10 bg-[#0B192C] py-2 pl-9 pr-3 text-sm text-[#F5EFE6] placeholder:text-[#F5EFE6]/40 focus:border-[#D4AF37] focus:outline-none"
+            placeholder={t(
+              'Rechercher par nom, email ou username...',
+              'البحث بالاسم أو البريد الإلكتروني أو اسم المستخدم...'
+            )}
+            className="w-full rounded-xl border border-white/10 bg-[#0B192C] py-2 ps-9 pe-3 text-sm text-[#F5EFE6] placeholder:text-[#F5EFE6]/40 focus:border-[#D4AF37] focus:outline-none"
           />
         </div>
       </div>
@@ -129,29 +183,29 @@ export default function Customers() {
       {/* Table */}
       <div className="overflow-hidden rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 shadow-lg">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-start text-sm">
             <thead className="border-b border-white/10 bg-[#0B192C]/80 text-xs uppercase tracking-wider text-[#D4AF37]">
               <tr>
-                <th className="px-4 py-3.5">Client</th>
-                <th className="px-4 py-3.5">Username</th>
-                <th className="px-4 py-3.5">Contact</th>
-                <th className="px-4 py-3.5">Inscription</th>
-                <th className="px-4 py-3.5 text-center">Commandes</th>
-                <th className="px-4 py-3.5">Statut</th>
-                <th className="px-4 py-3.5 text-right">Actions</th>
+                <th className="px-4 py-3.5">{t('Client', 'الزبون')}</th>
+                <th className="px-4 py-3.5">{t('Username', 'اسم المستخدم')}</th>
+                <th className="px-4 py-3.5">{t('Contact', 'التواصل')}</th>
+                <th className="px-4 py-3.5">{t('Inscription', 'تاريخ التسجيل')}</th>
+                <th className="px-4 py-3.5 text-center">{t('Commandes', 'الطلبات')}</th>
+                <th className="px-4 py-3.5">{t('Statut', 'الحالة')}</th>
+                <th className="px-4 py-3.5 text-end">{t('Actions', 'الإجراءات')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {loading ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-[#F5EFE6]/60">
-                    Chargement des clients...
+                    {t('Chargement des clients...', 'جاري تحميل العملاء...')}
                   </td>
                 </tr>
               ) : customers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-[#F5EFE6]/60">
-                    Aucun client trouvé.
+                    {t('Aucun client trouvé.', 'لم يتم العثور على أي عميل.')}
                   </td>
                 </tr>
               ) : (
@@ -168,12 +222,15 @@ export default function Customers() {
                       {c.phone && <p className="text-[#F5EFE6]/50">{c.phone}</p>}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-[#F5EFE6]/65">
-                      {formatDateOnly(c.createdAt)}
+                      {formatCustomerDate(c.createdAt)}
                     </td>
                     <td className="px-4 py-3.5 text-center">
                       <span className="font-semibold text-[#F5EFE6]">{c.ordersCount}</span>
                       <span className="block text-[11px] text-[#F5EFE6]/50">
-                        {c.completedOrdersCount} terminée(s)
+                        {t(
+                          `${c.completedOrdersCount} terminée(s)`,
+                          `${c.completedOrdersCount} مكتملة`
+                        )}
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
@@ -184,7 +241,7 @@ export default function Customers() {
                             : 'border-rose-400/30 bg-rose-500/15 text-rose-300'
                         }`}
                       >
-                        {c.isActive ? 'Actif' : 'Désactivé'}
+                        {c.isActive ? t('Actif', 'نشط') : t('Désactivé', 'معطّل')}
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
@@ -195,12 +252,16 @@ export default function Customers() {
                           className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-2.5 py-1.5 text-xs font-medium text-[#D4AF37] hover:bg-[#D4AF37]/20"
                         >
                           <History className="h-3.5 w-3.5" />
-                          Historique
+                          {t('Historique', 'السجل')}
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleToggleActive(c)}
-                          title={c.isActive ? 'Désactiver le compte' : 'Activer le compte'}
+                          title={
+                            c.isActive
+                              ? t('Désactiver le compte', 'تعطيل الحساب')
+                              : t('Activer le compte', 'تفعيل الحساب')
+                          }
                           className={`rounded-lg border p-1.5 ${
                             c.isActive
                               ? 'border-rose-500/20 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
@@ -225,7 +286,10 @@ export default function Customers() {
         {pagination.totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-white/10 px-4 py-3 text-xs text-[#F5EFE6]/70">
             <span>
-              Page {pagination.page} sur {pagination.totalPages} ({pagination.total} clients)
+              {t(
+                `Page ${pagination.page} sur ${pagination.totalPages} (${pagination.total} clients)`,
+                `الصفحة ${pagination.page} من ${pagination.totalPages} (${pagination.total} عميل)`
+              )}
             </span>
             <div className="flex gap-2">
               <button
@@ -234,7 +298,7 @@ export default function Customers() {
                 onClick={() => void loadCustomers(pagination.page - 1)}
                 className="rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5 disabled:opacity-40"
               >
-                Précédent
+                {t('Précédent', 'السابق')}
               </button>
               <button
                 type="button"
@@ -242,7 +306,7 @@ export default function Customers() {
                 onClick={() => void loadCustomers(pagination.page + 1)}
                 className="rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5 disabled:opacity-40"
               >
-                Suivant
+                {t('Suivant', 'التالي')}
               </button>
             </div>
           </div>
@@ -252,9 +316,11 @@ export default function Customers() {
       {/* Customer History Drawer */}
       {(selectedCustomer || detailLoading) && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-xs">
-          <div className="h-full w-full max-w-xl overflow-y-auto border-l border-[#D4AF37]/25 bg-[#081322] p-6 shadow-2xl">
+          <div className="h-full w-full max-w-xl overflow-y-auto border-s border-[#D4AF37]/25 bg-[#081322] p-6 shadow-2xl">
             {detailLoading && !selectedCustomer ? (
-              <p className="py-10 text-center text-sm text-[#F5EFE6]/60">Chargement...</p>
+              <p className="py-10 text-center text-sm text-[#F5EFE6]/60">
+                {t('Chargement...', 'جاري التحميل...')}
+              </p>
             ) : selectedCustomer ? (
               <div className="space-y-6">
                 <div className="flex items-start justify-between border-b border-white/10 pb-4">
@@ -267,12 +333,15 @@ export default function Customers() {
                     </p>
                     <p className="mt-1 text-xs text-[#F5EFE6]/65">{selectedCustomer.email}</p>
                     {selectedCustomer.phone && (
-                      <p className="text-xs text-[#F5EFE6]/65">Tél : {selectedCustomer.phone}</p>
+                      <p className="text-xs text-[#F5EFE6]/65">
+                        {t('Tél :', 'الهاتف:')} {selectedCustomer.phone}
+                      </p>
                     )}
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedCustomer(null)}
+                    aria-label={t('Fermer', 'إغلاق')}
                     className="rounded-lg p-1.5 text-[#F5EFE6]/60 hover:bg-white/10"
                   >
                     <X className="h-5 w-5" />
@@ -282,21 +351,23 @@ export default function Customers() {
                 {/* Metrics */}
                 <div className="grid grid-cols-3 gap-3">
                   <div className="rounded-xl border border-white/10 bg-[#0B192C] p-3">
-                    <p className="text-[11px] text-[#F5EFE6]/55">Commandes</p>
+                    <p className="text-[11px] text-[#F5EFE6]/55">{t('Commandes', 'الطلبات')}</p>
                     <p className="mt-1 text-lg font-bold text-[#F5EFE6]">
                       {selectedCustomer.ordersCount}
                     </p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-[#0B192C] p-3">
-                    <p className="text-[11px] text-[#F5EFE6]/55">Terminées</p>
+                    <p className="text-[11px] text-[#F5EFE6]/55">{t('Terminées', 'المكتملة')}</p>
                     <p className="mt-1 text-lg font-bold text-emerald-300">
                       {selectedCustomer.completedOrdersCount}
                     </p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-[#0B192C] p-3">
-                    <p className="text-[11px] text-[#F5EFE6]/55">Total (interne)</p>
+                    <p className="text-[11px] text-[#F5EFE6]/55">
+                      {t('Total (interne)', 'الإجمالي (داخلي)')}
+                    </p>
                     <p className="mt-1 text-sm font-bold text-[#D4AF37]">
-                      {formatMoneyMad(selectedCustomer.totalSpent)}
+                      {formatMoney(selectedCustomer.totalSpent)}
                     </p>
                   </div>
                 </div>
@@ -305,7 +376,7 @@ export default function Customers() {
                 {selectedCustomer.topProducts && selectedCustomer.topProducts.length > 0 && (
                   <div>
                     <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-                      Produits favoris
+                      {t('Produits favoris', 'المنتجات المفضلة')}
                     </h3>
                     <div className="flex flex-wrap gap-2">
                       {selectedCustomer.topProducts.map((p, idx) => (
@@ -313,7 +384,7 @@ export default function Customers() {
                           key={p.productId ?? `${p.productName}-${idx}`}
                           className="rounded-full border border-[#D4AF37]/25 bg-[#0D2622] px-3 py-1 text-xs text-[#F5EFE6]"
                         >
-                          {p.productName} ({p.quantity})
+                          {translateProduct(p.productName, lang)} ({p.quantity})
                         </span>
                       ))}
                     </div>
@@ -323,13 +394,19 @@ export default function Customers() {
                 {/* Internal Notes */}
                 <div>
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-                    Notes internes (non visibles par le client)
+                    {t(
+                      'Notes internes (non visibles par le client)',
+                      'ملاحظات داخلية (غير مرئية للزبون)'
+                    )}
                   </h3>
                   <textarea
                     rows={2}
                     value={notesDraft}
                     onChange={(e) => setNotesDraft(e.target.value)}
-                    placeholder="Ajouter une note sur ce client..."
+                    placeholder={t(
+                      'Ajouter une note sur ce client...',
+                      'أضف ملاحظة حول هذا الزبون...'
+                    )}
                     className="w-full rounded-xl border border-white/15 bg-[#0B192C] p-3 text-xs text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
                   />
                   <button
@@ -338,17 +415,21 @@ export default function Customers() {
                     onClick={() => void handleSaveNotes()}
                     className="mt-2 rounded-lg bg-[#D4AF37]/20 px-3 py-1.5 text-xs font-medium text-[#D4AF37] hover:bg-[#D4AF37]/30 disabled:opacity-50"
                   >
-                    {savingNotes ? 'Enregistrement...' : 'Enregistrer la note'}
+                    {savingNotes
+                      ? t('Enregistrement...', 'جاري الحفظ...')
+                      : t('Enregistrer la note', 'حفظ الملاحظة')}
                   </button>
                 </div>
 
                 {/* Order History */}
                 <div>
                   <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-                    Historique des commandes
+                    {t('Historique des commandes', 'سجل الطلبات')}
                   </h3>
                   {selectedCustomer.recentOrders.length === 0 ? (
-                    <p className="text-xs text-[#F5EFE6]/55">Aucune commande pour ce client.</p>
+                    <p className="text-xs text-[#F5EFE6]/55">
+                      {t('Aucune commande pour ce client.', 'لا توجد طلبات لهذا الزبون.')}
+                    </p>
                   ) : (
                     <div className="space-y-3">
                       {selectedCustomer.recentOrders.map((order) => (
@@ -363,12 +444,12 @@ export default function Customers() {
                             <OrderStatusBadge status={order.status} />
                           </div>
                           <p className="mt-1 text-[#F5EFE6]/65">
-                            Arrivée : {formatDateTime(order.arrivalAt)}
+                            {t('Arrivée :', 'الوصول:')} {formatDateTime(order.arrivalAt)}
                           </p>
                           <ul className="mt-2 space-y-0.5 text-[#F5EFE6]/85">
                             {order.items.map((item) => (
                               <li key={item.id}>
-                                {item.quantity}× {item.productName}
+                                {item.quantity}× {translateProduct(item.productName, lang)}
                               </li>
                             ))}
                           </ul>

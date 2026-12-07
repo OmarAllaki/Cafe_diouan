@@ -1,4 +1,6 @@
 import type { OrderStatus } from '../../services/adminApi';
+import { useLanguage } from '../../context/LanguageContext';
+import { translateOrderStatus } from '../../utils/translateCatalog';
 
 export const ORDER_STATUS_META: Record<
   OrderStatus,
@@ -47,11 +49,13 @@ interface OrderStatusBadgeProps {
 }
 
 export function OrderStatusBadge({ status, size = 'sm' }: OrderStatusBadgeProps) {
+  const { lang } = useLanguage();
   const meta = ORDER_STATUS_META[status] ?? {
     label: status,
     badgeClass: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
     dotClass: 'bg-slate-400',
   };
+  const label = translateOrderStatus(status, lang) || meta.label;
 
   return (
     <span
@@ -60,7 +64,7 @@ export function OrderStatusBadge({ status, size = 'sm' }: OrderStatusBadgeProps)
       } ${meta.badgeClass}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-      {meta.label}
+      {label}
     </span>
   );
 }

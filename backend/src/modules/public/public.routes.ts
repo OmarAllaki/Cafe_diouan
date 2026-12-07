@@ -130,7 +130,7 @@ const matchesQuerySchema = z.object({
   status: z.nativeEnum(MatchStatus).optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 
 publicRouter.get('/matches', async (req, res, next) => {
@@ -138,10 +138,14 @@ publicRouter.get('/matches', async (req, res, next) => {
     const query = matchesQuerySchema.parse(req.query);
     const settings = await getCafeSettings();
     const tz = settings.timezone || 'Africa/Casablanca';
+    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000);
 
-    const kickoffFilter: Prisma.DateTimeFilter = {};
+    const kickoffFilter: Prisma.DateTimeFilter = {
+      gte: threeHoursAgo,
+    };
     if (query.from) {
-      kickoffFilter.gte = DateTime.fromISO(query.from, { zone: tz }).startOf('day').toUTC().toJSDate();
+      const fromDate = DateTime.fromISO(query.from, { zone: tz }).startOf('day').toUTC().toJSDate();
+      kickoffFilter.gte = fromDate > threeHoursAgo ? fromDate : threeHoursAgo;
     }
     if (query.to) {
       kickoffFilter.lt = DateTime.fromISO(query.to, { zone: tz }).startOf('day').plus({ days: 1 }).toUTC().toJSDate();
@@ -150,16 +154,22 @@ publicRouter.get('/matches', async (req, res, next) => {
     const matches = await prisma.match.findMany({
       where: {
         isHidden: false,
+        status: query.status ? query.status : { in: ['SCHEDULED', 'LIVE'] },
+        kickoffAt: kickoffFilter,
         ...(query.featured !== undefined ? { isFeatured: query.featured } : {}),
-        ...(query.status ? { status: query.status } : {}),
-        ...(query.from || query.to ? { kickoffAt: kickoffFilter } : {}),
       },
       orderBy: { kickoffAt: 'asc' },
       take: query.limit,
     });
 
+    const publicMatches = matches.map((m) => toPublicMatch(m));
+    const competitions = Array.from(
+      new Set(publicMatches.map((m) => m.competition).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+
     res.json({
-      matches: matches.map((m) => toPublicMatch(m)),
+      matches: publicMatches,
+      competitions,
     });
   } catch (err) {
     next(err);

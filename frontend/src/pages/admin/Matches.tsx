@@ -19,17 +19,37 @@ import {
   type MatchStatus,
 } from '../../services/adminApi';
 import { formatDateTime } from '../../components/admin/formatters';
+import { useLanguage, type Lang } from '../../context/LanguageContext';
+import { translateCompetition, translateMatchStatus } from '../../utils/translateCatalog';
 
-const MATCH_STATUS_LABEL: Record<MatchStatus, { label: string; cls: string }> = {
-  SCHEDULED: { label: 'À venir', cls: 'bg-sky-500/15 text-sky-300 border-sky-400/30' },
-  LIVE: { label: 'En direct', cls: 'bg-rose-500/20 text-rose-300 border-rose-400/40' },
-  FINISHED: { label: 'Terminé', cls: 'bg-slate-500/20 text-slate-300 border-slate-400/30' },
-  POSTPONED: { label: 'Reporté', cls: 'bg-amber-500/15 text-amber-300 border-amber-400/30' },
-  CANCELLED: { label: 'Annulé', cls: 'bg-rose-500/15 text-rose-300 border-rose-400/30' },
-  UNKNOWN: { label: 'Inconnu', cls: 'bg-slate-500/20 text-slate-300 border-slate-400/30' },
+const MATCH_STATUS_CLS: Record<MatchStatus, string> = {
+  SCHEDULED: 'bg-sky-500/15 text-sky-300 border-sky-400/30',
+  LIVE: 'bg-rose-500/20 text-rose-300 border-rose-400/40',
+  FINISHED: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
+  POSTPONED: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
+  CANCELLED: 'bg-rose-500/15 text-rose-300 border-rose-400/30',
+  UNKNOWN: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
 };
 
+function formatKickoff(iso: string | null | undefined, lang: Lang): string {
+  if (!iso) return '—';
+  if (lang === 'ar') {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat('ar-MA', {
+      timeZone: 'Africa/Casablanca',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(d);
+  }
+  return formatDateTime(iso);
+}
+
 export default function Matches() {
+  const { lang, t } = useLanguage();
   const [matches, setMatches] = useState<AdminMatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -48,11 +68,16 @@ export default function Matches() {
       });
       setMatches(res.matches ?? res.items ?? []);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Erreur lors du chargement des matchs.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Erreur lors du chargement des matchs.', 'حدث خطأ أثناء تحميل المباريات.')
+        )
+      );
     } finally {
       setLoading(false);
     }
-  }, [filterHidden]);
+  }, [filterHidden, t]);
 
   useEffect(() => {
     void loadMatches();
@@ -63,14 +88,20 @@ export default function Matches() {
     try {
       const res = await syncAdminMatches();
       toast.success(
-        `Synchronisation réussie : ${res.log.fetched} match(s) récupéré(s), ${res.log.upserted} mis à jour.`
+        t(
+          `Synchronisation réussie : ${res.log.fetched} match(s) récupéré(s), ${res.log.upserted} mis à jour.`,
+          `تم التحديث بنجاح: تم جلب ${res.log.fetched} مباراة، وتحديث ${res.log.upserted} مباراة.`
+        )
       );
       await loadMatches();
     } catch (err) {
       toast.error(
         getApiErrorMessage(
           err,
-          'Impossible de synchroniser API-Football. Vérifiez la configuration de la clé API.'
+          t(
+            'Impossible de synchroniser les matchs. Vérifiez la connexion ou la configuration.',
+            'تعذر تحديث المباريات. تحقق من الاتصال أو الإعدادات.'
+          )
         )
       );
     } finally {
@@ -82,9 +113,13 @@ export default function Matches() {
     try {
       const updated = await updateAdminMatch(match.id, { isFeatured: !match.isFeatured });
       setMatches((prev) => prev.map((m) => (m.id === match.id ? updated : m)));
-      toast.success(updated.isFeatured ? 'Match mis en avant.' : 'Retiré de la une.');
+      toast.success(
+        updated.isFeatured
+          ? t('Match mis en avant.', 'تم تمييز المباراة.')
+          : t('Retiré de la une.', 'تمت إزالة التمييز عن المباراة.')
+      );
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Action impossible.'));
+      toast.error(getApiErrorMessage(err, t('Action impossible.', 'تعذر تنفيذ الإجراء.')));
     }
   };
 
@@ -92,9 +127,13 @@ export default function Matches() {
     try {
       const updated = await updateAdminMatch(match.id, { isHidden: !match.isHidden });
       setMatches((prev) => prev.map((m) => (m.id === match.id ? updated : m)));
-      toast.success(updated.isHidden ? 'Match masqué.' : 'Match visible côté client.');
+      toast.success(
+        updated.isHidden
+          ? t('Match masqué.', 'تم إخفاء المباراة.')
+          : t('Match visible côté client.', 'أصبحت المباراة ظاهرة للزبائن.')
+      );
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Action impossible.'));
+      toast.error(getApiErrorMessage(err, t('Action impossible.', 'تعذر تنفيذ الإجراء.')));
     }
   };
 
@@ -102,14 +141,24 @@ export default function Matches() {
     if (!announcementModal) return;
     setSavingAnnouncement(true);
     try {
+      const trimmed = text && text.trim() !== '' ? text.trim() : null;
       const updated = await updateAdminMatch(announcementModal.id, {
-        announcement: text && text.trim() !== '' ? text.trim() : null,
+        announcement: trimmed,
       });
       setMatches((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
-      toast.success(text ? 'Annonce enregistrée.' : 'Annonce supprimée.');
+      toast.success(
+        trimmed
+          ? t('Annonce enregistrée.', 'تم حفظ الإعلان.')
+          : t('Annonce supprimée.', 'تم حذف الإعلان.')
+      );
       setAnnouncementModal(null);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Erreur lors de la sauvegarde de l’annonce.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Erreur lors de la sauvegarde de l’annonce.', 'حدث خطأ أثناء حفظ الإعلان.')
+        )
+      );
     } finally {
       setSavingAnnouncement(false);
     }
@@ -119,9 +168,14 @@ export default function Matches() {
     try {
       const updated = await updateAdminMatch(match.id, { announcement: null });
       setMatches((prev) => prev.map((m) => (m.id === match.id ? updated : m)));
-      toast.success('Annonce supprimée.');
+      toast.success(t('Annonce supprimée.', 'تم حذف الإعلان.'));
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Impossible de supprimer l’annonce.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Impossible de supprimer l’annonce.', 'تعذر حذف الإعلان.')
+        )
+      );
     }
   };
 
@@ -129,10 +183,14 @@ export default function Matches() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[#F5EFE6]">Matchs &amp; Soirées foot</h1>
+          <h1 className="text-2xl font-bold text-[#F5EFE6]">
+            {t('Matchs à venir & Soirées foot', 'المباريات القادمة وسهرات كرة القدم')}
+          </h1>
           <p className="mt-1 text-sm text-[#F5EFE6]/65">
-            Synchronisez les matchs depuis API-Football, mettez-les en avant et publiez des
-            annonces.
+            {t(
+              'Synchronisez les matchs à venir, mettez-les en avant et publiez des annonces de soirée.',
+              'قم بمزامنة المباريات القادمة، وتمييزها، ونشر إعلانات سهرات كرة القدم.'
+            )}
           </p>
         </div>
 
@@ -143,7 +201,9 @@ export default function Matches() {
           className="inline-flex items-center gap-2 self-start rounded-xl bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#0B192C] transition hover:bg-[#e2be49] disabled:opacity-50"
         >
           <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-          {syncing ? 'Synchronisation...' : 'Synchroniser API-Football'}
+          {syncing
+            ? t('Synchronisation...', 'جارٍ التحديث...')
+            : t('Synchroniser les matchs', 'تحديث المباريات')}
         </button>
       </div>
 
@@ -151,9 +211,9 @@ export default function Matches() {
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
-            { key: 'all', label: 'Tous les matchs' },
-            { key: 'visible', label: 'Visibles' },
-            { key: 'hidden', label: 'Masqués' },
+            { key: 'all', label: t('Tous les matchs', 'جميع المباريات') },
+            { key: 'visible', label: t('Visibles', 'الظاهرة') },
+            { key: 'hidden', label: t('Masqués', 'المخفية') },
           ] as const
         ).map((tab) => (
           <button
@@ -173,21 +233,26 @@ export default function Matches() {
 
       {loading ? (
         <div className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-10 text-center text-sm text-[#F5EFE6]/60">
-          Chargement des matchs...
+          {t('Chargement des matchs...', 'جارٍ تحميل المباريات...')}
         </div>
       ) : matches.length === 0 ? (
         <div className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-10 text-center">
           <Trophy className="mx-auto mb-3 h-10 w-10 text-[#D4AF37]/50" />
-          <p className="text-sm font-medium text-[#F5EFE6]">Aucun match en cache.</p>
+          <p className="text-sm font-medium text-[#F5EFE6]">
+            {t('Aucun match à venir en cache.', 'لا توجد مباريات قادمة متاحة حالياً.')}
+          </p>
           <p className="mt-1 text-xs text-[#F5EFE6]/60">
-            Cliquez sur « Synchroniser API-Football » pour récupérer le calendrier des ligues
-            suivies.
+            {t(
+              'Cliquez sur « Synchroniser les matchs » pour récupérer le calendrier des ligues suivies.',
+              'اضغط على « تحديث المباريات » لجلب جدول المباريات القادمة.'
+            )}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {matches.map((match) => {
-            const st = MATCH_STATUS_LABEL[match.status] ?? MATCH_STATUS_LABEL.UNKNOWN;
+            const statusCls = MATCH_STATUS_CLS[match.status] ?? MATCH_STATUS_CLS.UNKNOWN;
+            const statusLabel = translateMatchStatus(match.status, lang);
             return (
               <div
                 key={match.id}
@@ -200,9 +265,11 @@ export default function Matches() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#D4AF37]">{match.competition}</span>
-                  <span className={`rounded-full border px-2.5 py-0.5 font-medium ${st.cls}`}>
-                    {st.label}
+                  <span className="font-semibold text-[#D4AF37]">
+                    {translateCompetition(match.competition, lang)}
+                  </span>
+                  <span className={`rounded-full border px-2.5 py-0.5 font-medium ${statusCls}`}>
+                    {statusLabel}
                     {match.elapsed ? ` (${match.elapsed}')` : ''}
                   </span>
                 </div>
@@ -220,13 +287,17 @@ export default function Matches() {
                   </div>
 
                   <div className="rounded-xl bg-[#0B192C] px-3 py-1.5 text-center font-mono text-sm font-bold text-[#D4AF37]">
-                    {match.homeScore !== null && match.awayScore !== null
-                      ? `${match.homeScore} - ${match.awayScore}`
-                      : 'VS'}
+                    {match.homeScore !== null && match.awayScore !== null ? (
+                      <>
+                        <span>{match.homeScore}</span> - <span>{match.awayScore}</span>
+                      </>
+                    ) : (
+                      t('VS', 'ضد')
+                    )}
                   </div>
 
                   <div className="flex items-center justify-end gap-2.5 min-w-0 flex-1">
-                    <span className="truncate text-right font-semibold text-[#F5EFE6]">
+                    <span className="truncate text-end font-semibold text-[#F5EFE6]">
                       {match.awayTeam}
                     </span>
                     {match.awayTeamLogo && (
@@ -240,7 +311,10 @@ export default function Matches() {
                 </div>
 
                 <p className="text-xs text-[#F5EFE6]/65">
-                  Coup d&apos;envoi : <strong className="text-[#F5EFE6]">{formatDateTime(match.kickoffAt)}</strong>
+                  {t("Coup d'envoi :", 'موعد المباراة:')}{' '}
+                  <strong className="text-[#F5EFE6]" dir="ltr">
+                    {formatKickoff(match.kickoffAt, lang)}
+                  </strong>
                   {match.round ? ` · ${match.round}` : ''}
                 </p>
 
@@ -253,7 +327,8 @@ export default function Matches() {
                     <button
                       type="button"
                       onClick={() => void handleClearAnnouncement(match)}
-                      title="Supprimer l'annonce"
+                      title={t("Supprimer l'annonce", 'حذف الإعلان')}
+                      aria-label={t("Supprimer l'annonce", 'حذف الإعلان')}
                       className="text-rose-300 hover:text-rose-200"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -273,7 +348,7 @@ export default function Matches() {
                       }`}
                     >
                       <Star className="h-3.5 w-3.5" />
-                      {match.isFeatured ? 'À la une' : 'Mettre en avant'}
+                      {match.isFeatured ? t('En avant', 'مميزة') : t('Mettre en avant', 'تمييز')}
                     </button>
 
                     <button
@@ -283,11 +358,11 @@ export default function Matches() {
                     >
                       {match.isHidden ? (
                         <>
-                          <Eye className="h-3.5 w-3.5" /> Afficher
+                          <Eye className="h-3.5 w-3.5" /> {t('Afficher', 'إظهار')}
                         </>
                       ) : (
                         <>
-                          <EyeOff className="h-3.5 w-3.5" /> Masquer
+                          <EyeOff className="h-3.5 w-3.5" /> {t('Masquer', 'إخفاء')}
                         </>
                       )}
                     </button>
@@ -302,7 +377,9 @@ export default function Matches() {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
                   >
                     <Megaphone className="h-3.5 w-3.5" />
-                    {match.announcement ? 'Modifier annonce' : 'Annonce soirée'}
+                    {match.announcement
+                      ? t('Modifier annonce', 'تعديل الإعلان')
+                      : t('Annonce soirée', 'إعلان سهرة')}
                   </button>
                 </div>
               </div>
@@ -317,24 +394,32 @@ export default function Matches() {
           <div className="w-full max-w-md rounded-2xl border border-[#D4AF37]/30 bg-[#081322] p-6 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-base font-bold text-[#F5EFE6]">
-                Annonce : {announcementModal.homeTeam} vs {announcementModal.awayTeam}
+                {t('Annonce :', 'إعلان:')} {announcementModal.homeTeam}{' '}
+                {t('vs', 'ضد')} {announcementModal.awayTeam}
               </h3>
               <button
                 type="button"
                 onClick={() => setAnnouncementModal(null)}
+                aria-label={t('Fermer', 'إغلاق')}
                 className="rounded-lg p-1 text-[#F5EFE6]/60 hover:bg-white/10"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <p className="text-xs text-[#F5EFE6]/65">
-              Texte affiché aux clients sur la page d&apos;accueil et les matchs.
+              {t(
+                "Texte affiché aux clients sur la page d'accueil et les matchs.",
+                'النص الظاهر للزبائن في الصفحة الرئيسية وصفحة المباريات.'
+              )}
             </p>
             <textarea
               rows={3}
               value={announcementText}
               onChange={(e) => setAnnouncementText(e.target.value)}
-              placeholder="Ex : Diffusion sur grand écran 4K ! Pré-commandez avant le coup d'envoi."
+              placeholder={t(
+                "Ex : Diffusion sur grand écran 4K ! Pré-commandez avant le coup d'envoi.",
+                'مثال: بث مباشر على شاشة عملاقة 4K! اطلب مسبقاً قبل انطلاق المباراة.'
+              )}
               className="mt-3 w-full rounded-xl border border-white/15 bg-[#0B192C] p-3 text-sm text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
             />
             <div className="mt-4 flex justify-end gap-2">
@@ -343,7 +428,7 @@ export default function Matches() {
                 onClick={() => setAnnouncementModal(null)}
                 className="rounded-xl border border-white/15 px-4 py-2 text-xs font-medium text-[#F5EFE6]/80 hover:bg-white/5"
               >
-                Annuler
+                {t('Annuler', 'إلغاء')}
               </button>
               <button
                 type="button"
@@ -351,7 +436,9 @@ export default function Matches() {
                 onClick={() => void handleSaveAnnouncement(announcementText)}
                 className="rounded-xl bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#0B192C] hover:bg-[#e2be49] disabled:opacity-50"
               >
-                {savingAnnouncement ? 'Enregistrement...' : 'Enregistrer'}
+                {savingAnnouncement
+                  ? t('Enregistrement...', 'جارٍ الحفظ...')
+                  : t('Enregistrer', 'حفظ')}
               </button>
             </div>
           </div>

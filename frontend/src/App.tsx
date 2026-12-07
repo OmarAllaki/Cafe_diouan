@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { SettingsProvider } from './context/SettingsContext';
 import ClientLayout from './layouts/ClientLayout';
 import ProtectedRoute from './components/common/ProtectedRoute';
@@ -34,9 +35,10 @@ function PageLoader() {
 export default function App() {
   return (
     <BrowserRouter>
-      <SettingsProvider>
-        <AuthProvider>
-          <CartProvider>
+      <LanguageProvider>
+        <SettingsProvider>
+          <AuthProvider>
+            <CartProvider>
             <Toaster
               position="top-right"
               toastOptions={{
@@ -79,9 +81,10 @@ export default function App() {
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </CartProvider>
-        </AuthProvider>
-      </SettingsProvider>
+            </CartProvider>
+          </AuthProvider>
+        </SettingsProvider>
+      </LanguageProvider>
     </BrowserRouter>
   );
 }

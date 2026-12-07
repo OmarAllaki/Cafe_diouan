@@ -3,10 +3,12 @@ import { KeyRound, Save, User as UserIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getApiErrorMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import type { User } from '../../types/api';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
+  const { t } = useLanguage();
 
   const [firstName, setFirstName] = useState(user?.firstName ?? '');
   const [lastName, setLastName] = useState(user?.lastName ?? '');
@@ -34,9 +36,14 @@ export default function Profile() {
         marketingOptIn,
       });
       setUser(res.data.user);
-      toast.success('Profil mis à jour.');
+      toast.success(t('Profil mis à jour.', 'تم تحديث الملف الشخصي بنجاح.'));
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Erreur lors de la mise à jour.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Erreur lors de la mise à jour.', 'حدث خطأ أثناء التحديث.')
+        )
+      );
     } finally {
       setSavingProfile(false);
     }
@@ -44,14 +51,26 @@ export default function Profile() {
 
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 8 || !/[a-zA-Z]/.test(newPassword) || !/\d/.test(newPassword)) {
+    if (
+      newPassword.length < 8 ||
+      !/[a-zA-Z]/.test(newPassword) ||
+      !/\d/.test(newPassword)
+    ) {
       toast.error(
-        'Le nouveau mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.'
+        t(
+          'Le nouveau mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.',
+          'يجب أن تحتوي كلمة المرور الجديدة على 8 أحرف على الأقل، تشمل حرفاً ورقماً.'
+        )
       );
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error('Les mots de passe ne correspondent pas.');
+      toast.error(
+        t(
+          'Les mots de passe ne correspondent pas.',
+          'كلمتا المرور غير متطابقتين.'
+        )
+      );
       return;
     }
 
@@ -64,9 +83,14 @@ export default function Profile() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      toast.success('Mot de passe modifié.');
+      toast.success(t('Mot de passe modifié.', 'تم تغيير كلمة المرور بنجاح.'));
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Mot de passe actuel incorrect.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Mot de passe actuel incorrect.', 'كلمة المرور الحالية غير صحيحة.')
+        )
+      );
     } finally {
       setSavingPassword(false);
     }
@@ -76,10 +100,10 @@ export default function Profile() {
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="mb-8">
         <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-          Espace Personnel
+          {t('Espace Personnel', 'المساحة الشخصية')}
         </span>
         <h1 className="font-display mt-1 text-4xl font-bold text-[#F5EFE6]">
-          Mon Compte
+          {t('Mon Compte', 'حسابي')}
         </h1>
       </div>
 
@@ -91,26 +115,30 @@ export default function Profile() {
         >
           <h2 className="font-display flex items-center gap-2 text-2xl font-bold text-[#F5EFE6]">
             <UserIcon className="h-5 w-5 text-[#D4AF37]" />
-            Informations personnelles
+            {t('Informations personnelles', 'المعلومات الشخصية')}
           </h2>
 
           <div className="rounded-xl border border-white/10 bg-[#0B192C]/80 px-4 py-3 text-xs">
-            <div className="flex justify-between py-1">
-              <span className="text-[#C9C0B1]">Nom d'utilisateur</span>
-              <span className="font-mono font-bold text-[#D4AF37]">
+            <div className="flex justify-between gap-2 py-1">
+              <span className="text-[#C9C0B1]">
+                {t("Nom d'utilisateur", 'اسم المستخدم')}
+              </span>
+              <span dir="ltr" className="font-mono font-bold text-[#D4AF37]">
                 {user.username}
               </span>
             </div>
-            <div className="flex justify-between py-1">
-              <span className="text-[#C9C0B1]">E-mail</span>
-              <span className="font-medium text-[#F5EFE6]">{user.email}</span>
+            <div className="flex justify-between gap-2 py-1">
+              <span className="text-[#C9C0B1]">{t('E-mail', 'البريد الإلكتروني')}</span>
+              <span dir="ltr" className="font-medium text-[#F5EFE6]">
+                {user.email}
+              </span>
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
-                Prénom
+                {t('Prénom', 'الاسم الشخصي')}
               </label>
               <input
                 type="text"
@@ -123,7 +151,7 @@ export default function Profile() {
 
             <div>
               <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
-                Nom
+                {t('Nom', 'الاسم العائلي')}
               </label>
               <input
                 type="text"
@@ -137,10 +165,11 @@ export default function Profile() {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
-              Téléphone
+              {t('Téléphone', 'رقم الهاتف')}
             </label>
             <input
               type="tel"
+              dir="ltr"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="0612345678"
@@ -155,7 +184,10 @@ export default function Profile() {
               onChange={(e) => setMarketingOptIn(e.target.checked)}
               className="h-4 w-4 rounded border-[#D4AF37]/40 bg-[#0B192C] accent-[#D4AF37]"
             />
-            Recevoir les annonces des matchs et nouveautés
+            {t(
+              'Recevoir les annonces des matchs et nouveautés',
+              'تلقي إعلانات المباريات والمستجدات'
+            )}
           </label>
 
           <button
@@ -164,7 +196,9 @@ export default function Profile() {
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4AF37] py-2.5 text-sm font-semibold text-[#0B192C] hover:bg-[#E8CA64] disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
-            {savingProfile ? 'Enregistrement...' : 'Enregistrer'}
+            {savingProfile
+              ? t('Enregistrement...', 'جارٍ الحفظ...')
+              : t('Enregistrer', 'حفظ التغييرات')}
           </button>
         </form>
 
@@ -175,12 +209,12 @@ export default function Profile() {
         >
           <h2 className="font-display flex items-center gap-2 text-2xl font-bold text-[#F5EFE6]">
             <KeyRound className="h-5 w-5 text-[#D4AF37]" />
-            Sécurité
+            {t('Sécurité', 'الأمان')}
           </h2>
 
           <div>
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
-              Mot de passe actuel
+              {t('Mot de passe actuel', 'كلمة المرور الحالية')}
             </label>
             <input
               type="password"
@@ -193,21 +227,21 @@ export default function Profile() {
 
           <div>
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
-              Nouveau mot de passe
+              {t('Nouveau mot de passe', 'كلمة المرور الجديدة')}
             </label>
             <input
               type="password"
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Min. 8 caractères"
+              placeholder={t('Min. 8 caractères', '8 أحرف على الأقل')}
               className="w-full rounded-xl border border-white/15 bg-[#0B192C] px-3.5 py-2.5 text-sm text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
 
           <div>
             <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
-              Confirmer le nouveau mot de passe
+              {t('Confirmer le nouveau mot de passe', 'تأكيد كلمة المرور الجديدة')}
             </label>
             <input
               type="password"
@@ -224,7 +258,9 @@ export default function Profile() {
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/40 bg-[#0B192C] py-2.5 text-sm font-semibold text-[#F5EFE6] hover:border-[#D4AF37] disabled:opacity-60"
           >
             <KeyRound className="h-4 w-4 text-[#D4AF37]" />
-            {savingPassword ? 'Modification...' : 'Modifier le mot de passe'}
+            {savingPassword
+              ? t('Modification...', 'جارٍ التعديل...')
+              : t('Modifier le mot de passe', 'تغيير كلمة المرور')}
           </button>
         </form>
       </div>

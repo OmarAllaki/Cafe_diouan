@@ -11,7 +11,9 @@ import {
 import toast from 'react-hot-toast';
 import api, { getApiErrorMessage } from '../../services/api';
 import { useCart } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useSettings } from '../../context/SettingsContext';
+import { translateCategory, translateProduct } from '../../utils/translateCatalog';
 import type {
   AvailabilityResponse,
   ClientOrder,
@@ -32,6 +34,7 @@ function addDays(dateStr: string, days: number): string {
 export default function Checkout() {
   const { items, totalItems, addItem, clearCart } = useCart();
   const { settings } = useSettings();
+  const { lang, t, isRtl } = useLanguage();
 
   const today = useMemo(() => getTodayCasablanca(), []);
   const maxDate = useMemo(
@@ -96,7 +99,7 @@ export default function Checkout() {
 
   if (confirmedOrder) {
     const arrivalFormatted = new Date(confirmedOrder.arrivalAt).toLocaleString(
-      'fr-FR',
+      lang === 'ar' ? 'ar-MA' : 'fr-FR',
       {
         timeZone: 'Africa/Casablanca',
         dateStyle: 'full',
@@ -111,24 +114,32 @@ export default function Checkout() {
             <CheckCircle2 className="h-9 w-9" />
           </div>
           <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-            Pré-commande enregistrée
+            {t('Pré-commande enregistrée', 'تم تسجيل الطلب المسبق')}
           </span>
           <h1 className="font-display mt-2 text-3xl font-bold text-[#F5EFE6]">
-            Demande envoyée, en attente de validation du café
+            {t(
+              'Demande envoyée, en attente de validation du café',
+              'تم إرسال الطلب، في انتظار تأكيد المقهى'
+            )}
           </h1>
           <p className="mt-3 text-sm text-[#C9C0B1]">
-            Vous recevrez une notification en temps réel dès que l'équipe du Café Diouan aura validé votre commande.
+            {t(
+              "Vous recevrez une notification en temps réel dès que l'équipe du Café Diouan aura validé votre commande.",
+              'ستتوصل بإشعار فوري بمجرد تأكيد فريق مقهى ديوان لطلبك.'
+            )}
           </p>
 
           <div className="my-6 space-y-2 rounded-xl border border-[#D4AF37]/30 bg-[#0B192C] p-4 text-sm">
-            <div className="flex justify-between">
-              <span className="text-[#C9C0B1]">Code commande</span>
-              <span className="font-mono font-bold text-[#D4AF37]">
+            <div className="flex justify-between gap-2">
+              <span className="text-[#C9C0B1]">{t('Code commande', 'رمز الطلب')}</span>
+              <span dir="ltr" className="font-mono font-bold text-[#D4AF37]">
                 {confirmedOrder.code}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[#C9C0B1]">Arrivée prévue</span>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#C9C0B1]">
+                {t('Arrivée prévue', 'وقت الوصول المتوقع')}
+              </span>
               <span className="font-medium text-[#F5EFE6]">{arrivalFormatted}</span>
             </div>
           </div>
@@ -138,13 +149,13 @@ export default function Checkout() {
               to={`/orders/${confirmedOrder.id}`}
               className="flex-1 rounded-xl bg-[#D4AF37] py-3 text-sm font-semibold text-[#0B192C] hover:bg-[#E8CA64]"
             >
-              Suivre ma commande
+              {t('Suivre ma commande', 'تتبع طلبي')}
             </Link>
             <Link
               to="/orders"
               className="flex-1 rounded-xl border border-[#D4AF37]/35 py-3 text-sm font-medium text-[#F5EFE6] hover:border-[#D4AF37]"
             >
-              Mes commandes
+              {t('Mes commandes', 'طلباتي')}
             </Link>
           </div>
         </div>
@@ -156,16 +167,19 @@ export default function Checkout() {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="font-display text-3xl font-bold text-[#F5EFE6]">
-          Votre panier est vide
+          {t('Votre panier est vide', 'سلتك فارغة')}
         </h1>
         <p className="mt-2 text-sm text-[#C9C0B1]">
-          Ajoutez au moins un produit avant de choisir votre heure d'arrivée.
+          {t(
+            "Ajoutez au moins un produit avant de choisir votre heure d'arrivée.",
+            'أضف منتجاً واحداً على الأقل قبل اختيار وقت وصولك.'
+          )}
         </p>
         <Link
           to="/menu"
           className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0B192C]"
         >
-          Retour au menu
+          {t('Retour au menu', 'العودة إلى القائمة')}
         </Link>
       </div>
     );
@@ -176,7 +190,12 @@ export default function Checkout() {
     setError(null);
 
     if (!selectedArrivalAt) {
-      setError("Veuillez sélectionner un créneau horaire d'arrivée.");
+      setError(
+        t(
+          "Veuillez sélectionner un créneau horaire d'arrivée.",
+          'يرجى اختيار وقت للوصول.'
+        )
+      );
       return;
     }
 
@@ -196,9 +215,16 @@ export default function Checkout() {
       const res = await api.post<{ order: ClientOrder }>('/orders', payload);
       clearCart();
       setConfirmedOrder(res.data.order);
-      toast.success('Demande envoyée au Café Diouan !');
+      toast.success(
+        t('Demande envoyée au Café Diouan !', 'تم إرسال طلبك إلى مقهى ديوان!')
+      );
     } catch (err) {
-      setError(getApiErrorMessage(err, "Impossible d'envoyer la pré-commande."));
+      setError(
+        getApiErrorMessage(
+          err,
+          t("Impossible d'envoyer la pré-commande.", 'تعذر إرسال الطلب المسبق.')
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -210,12 +236,12 @@ export default function Checkout() {
         to="/cart"
         className="mb-6 inline-flex items-center gap-1.5 text-sm text-[#D4AF37] hover:underline"
       >
-        <ArrowLeft className="h-4 w-4" />
-        Retour au panier
+        <ArrowLeft className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />
+        {t('Retour au panier', 'العودة إلى السلة')}
       </Link>
 
       <h1 className="font-display mb-8 text-4xl font-bold text-[#F5EFE6]">
-        Finaliser la pré-commande
+        {t('Finaliser la pré-commande', 'إتمام الطلب المسبق')}
       </h1>
 
       {error && (
@@ -230,12 +256,12 @@ export default function Checkout() {
           <div className="gold-border-glow rounded-2xl bg-[#0D2622]/75 p-6">
             <h2 className="font-display mb-4 flex items-center gap-2 text-2xl font-bold text-[#F5EFE6]">
               <Calendar className="h-5 w-5 text-[#D4AF37]" />
-              Date & heure d'arrivée
+              {t("Date & heure d'arrivée", 'تاريخ ووقت الوصول')}
             </h2>
 
             <div className="mb-5">
               <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
-                Date de passage
+                {t('Date de passage', 'تاريخ الزيارة')}
               </label>
               <input
                 type="date"
@@ -250,7 +276,10 @@ export default function Checkout() {
             <div>
               <label className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
                 <Clock className="h-3.5 w-3.5 text-[#D4AF37]" />
-                Créneaux disponibles (heure de Casablanca)
+                {t(
+                  'Créneaux disponibles (heure de Casablanca)',
+                  'الأوقات المتاحة (بتوقيت الدار البيضاء)'
+                )}
               </label>
 
               {loadingSlots ? (
@@ -264,14 +293,20 @@ export default function Checkout() {
                 </div>
               ) : !availability || !availability.acceptingOrders ? (
                 <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                  Les pré-commandes sont momentanément fermées.
+                  {t(
+                    'Les pré-commandes sont momentanément fermées.',
+                    'الطلبات المسبقة مغلقة مؤقتاً.'
+                  )}
                 </div>
               ) : !availability.isOpen || availability.slots.length === 0 ? (
                 <div className="rounded-xl border border-white/10 bg-[#0B192C]/70 p-4 text-sm text-[#C9C0B1]">
-                  Aucun créneau disponible pour cette date selon nos horaires d'ouverture. Essayez une autre date.
+                  {t(
+                    "Aucun créneau disponible pour cette date selon nos horaires d'ouverture. Essayez une autre date.",
+                    'لا يوجد أي وقت متاح لهذا التاريخ حسب ساعات العمل. جرّب تاريخاً آخر.'
+                  )}
                 </div>
               ) : (
-                <div className="grid max-h-60 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
+                <div className="grid max-h-60 grid-cols-4 gap-2 overflow-y-auto pe-1 sm:grid-cols-6">
                   {availability.slots.map((slot) => {
                     const active = selectedArrivalAt === slot.arrivalAt;
                     return (
@@ -279,6 +314,7 @@ export default function Checkout() {
                         key={slot.arrivalAt}
                         type="button"
                         onClick={() => setSelectedArrivalAt(slot.arrivalAt)}
+                        dir="ltr"
                         className={`rounded-xl py-2 text-xs font-semibold transition-all ${
                           active
                             ? 'bg-[#D4AF37] text-[#0B192C]'
@@ -297,13 +333,13 @@ export default function Checkout() {
           {/* Optional Details */}
           <div className="gold-border-glow space-y-4 rounded-2xl bg-[#0D2622]/75 p-6">
             <h2 className="font-display text-2xl font-bold text-[#F5EFE6]">
-              Précisions (optionnel)
+              {t('Précisions (optionnel)', 'تفاصيل إضافية (اختياري)')}
             </h2>
 
             <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
                 <Users className="h-3.5 w-3.5 text-[#D4AF37]" />
-                Nombre de personnes
+                {t('Nombre de personnes', 'عدد الأشخاص')}
               </label>
               <input
                 type="number"
@@ -311,21 +347,24 @@ export default function Checkout() {
                 max={20}
                 value={partySize}
                 onChange={(e) => setPartySize(e.target.value)}
-                placeholder="Ex: 2"
+                placeholder={t('Ex: 2', 'مثال: 2')}
                 className="w-full rounded-xl border border-white/15 bg-[#0B192C] px-4 py-2.5 text-sm text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none sm:max-w-[180px]"
               />
             </div>
 
             <div>
               <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[#C9C0B1]">
-                Note pour le café
+                {t('Note pour le café', 'ملاحظة للمقهى')}
               </label>
               <textarea
                 rows={3}
                 maxLength={300}
                 value={clientNote}
                 onChange={(e) => setClientNote(e.target.value)}
-                placeholder="Ex: Table près de l'écran si possible..."
+                placeholder={t(
+                  "Ex: Table près de l'écran si possible...",
+                  'مثال: طاولة قريبة من الشاشة إن أمكن...'
+                )}
                 className="w-full rounded-xl border border-white/15 bg-[#0B192C] px-4 py-2.5 text-sm text-[#F5EFE6] placeholder:text-[#C9C0B1]/50 focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
@@ -336,19 +375,23 @@ export default function Checkout() {
         <div className="space-y-6">
           <div className="gold-border-glow rounded-2xl bg-[#0D2622]/85 p-6">
             <h2 className="font-display mb-4 text-2xl font-bold text-[#F5EFE6]">
-              Votre sélection ({totalItems})
+              {t(`Votre sélection (${totalItems})`, `اختياراتك (${totalItems})`)}
             </h2>
             <ul className="space-y-3 border-b border-white/10 pb-4">
               {items.map((item) => (
                 <li key={item.productId} className="text-sm">
                   <div className="flex justify-between gap-2 text-[#F5EFE6]">
-                    <span className="font-medium">{item.name}</span>
+                    <span className="font-medium">
+                      {translateProduct(item.name, lang)}
+                    </span>
                     <span className="font-semibold text-[#D4AF37]">
                       × {item.quantity}
                     </span>
                   </div>
                   {item.note && (
-                    <p className="text-xs text-[#C9C0B1]">Note : {item.note}</p>
+                    <p className="text-xs text-[#C9C0B1]">
+                      {t('Note :', 'ملاحظة :')} {item.note}
+                    </p>
                   )}
                 </li>
               ))}
@@ -359,7 +402,9 @@ export default function Checkout() {
               disabled={submitting || !selectedArrivalAt}
               className="mt-5 w-full rounded-xl bg-[#D4AF37] py-3.5 text-sm font-semibold text-[#0B192C] transition-colors hover:bg-[#E8CA64] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitting ? 'Envoi en cours...' : 'Confirmer la pré-commande'}
+              {submitting
+                ? t('Envoi en cours...', 'جارٍ الإرسال...')
+                : t('Confirmer la pré-commande', 'تأكيد الطلب المسبق')}
             </button>
           </div>
 
@@ -367,42 +412,51 @@ export default function Checkout() {
             <div className="gold-border-glow rounded-2xl bg-[#0D2622]/75 p-5">
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#D4AF37]">
                 <Sparkles className="h-4 w-4" />
-                Suggestions pour vous
+                {t('Suggestions pour vous', 'اقتراحات لك')}
               </div>
               <div className="space-y-2.5">
-                {recommendations.slice(0, 2).map((rec) => (
-                  <div
-                    key={rec.productId}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0B192C]/80 p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[#F5EFE6]">
-                        {rec.name}
-                      </p>
-                      <p className="truncate text-[11px] text-[#C9C0B1]">
-                        {rec.reason}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        addItem(
-                          {
-                            id: rec.productId,
-                            name: rec.name,
-                            categoryName: rec.categoryName,
-                            imageUrl: rec.imageUrl,
-                          },
-                          1
-                        );
-                        toast.success(`${rec.name} ajouté`);
-                      }}
-                      className="shrink-0 rounded-lg bg-[#D4AF37]/20 px-2 py-1 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#0B192C]"
+                {recommendations.slice(0, 2).map((rec) => {
+                  const recName = translateProduct(rec.name, lang);
+                  const recSubtext =
+                    lang === 'ar'
+                      ? translateCategory(rec.categoryName, 'ar')
+                      : rec.reason || rec.categoryName;
+
+                  return (
+                    <div
+                      key={rec.productId}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0B192C]/80 p-3"
                     >
-                      +
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-[#F5EFE6]">
+                          {recName}
+                        </p>
+                        <p className="truncate text-[11px] text-[#C9C0B1]">
+                          {recSubtext}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          addItem(
+                            {
+                              id: rec.productId,
+                              name: rec.name,
+                              categoryName: rec.categoryName,
+                              imageUrl: rec.imageUrl,
+                            },
+                            1
+                          );
+                          toast.success(t(`${recName} ajouté`, `تمت إضافة ${recName}`));
+                        }}
+                        aria-label={t(`Ajouter ${recName}`, `إضافة ${recName}`)}
+                        className="shrink-0 rounded-lg bg-[#D4AF37]/20 px-2 py-1 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#0B192C]"
+                      >
+                        +
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

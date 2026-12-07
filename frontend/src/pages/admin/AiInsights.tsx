@@ -36,21 +36,65 @@ import {
   type AiMatchImpactResponse,
   type AiTrainOk,
 } from '../../services/adminApi';
+import { useLanguage, type Lang } from '../../context/LanguageContext';
+import { translateProduct } from '../../utils/translateCatalog';
 
-const REQUIREMENT_LABELS: Record<string, string> = {
-  minDistinctDays: 'Jours distincts requis',
-  currentDistinctDays: 'Jours distincts actuels',
-  minOrders: 'Commandes terminées requises',
-  currentOrders: 'Commandes terminées actuelles',
-  minCustomers: 'Clients actifs requis',
-  currentCustomers: 'Clients actifs actuels',
-  minMultiItemOrders: 'Commandes multi-produits requises',
-  currentMultiItemOrders: 'Commandes multi-produits actuelles',
-  minMatchDays: 'Jours avec match requis',
-  currentMatchDays: 'Jours avec match actuels',
-  minNonMatchDays: 'Jours sans match requis',
-  currentNonMatchDays: 'Jours sans match actuels',
+const REQUIREMENT_LABELS: Record<string, { fr: string; ar: string }> = {
+  minDistinctDays: { fr: 'Jours distincts requis', ar: 'الأيام المختلفة المطلوبة' },
+  currentDistinctDays: { fr: 'Jours distincts actuels', ar: 'الأيام المختلفة الحالية' },
+  minOrders: { fr: 'Commandes terminées requises', ar: 'الطلبات المكتملة المطلوبة' },
+  currentOrders: { fr: 'Commandes terminées actuelles', ar: 'الطلبات المكتملة الحالية' },
+  minCustomers: { fr: 'Clients actifs requis', ar: 'الزبائن النشطون المطلوبون' },
+  currentCustomers: { fr: 'Clients actifs actuels', ar: 'الزبائن النشطون الحاليون' },
+  minMultiItemOrders: {
+    fr: 'Commandes multi-produits requises',
+    ar: 'الطلبات متعددة المنتجات المطلوبة',
+  },
+  currentMultiItemOrders: {
+    fr: 'Commandes multi-produits actuelles',
+    ar: 'الطلبات متعددة المنتجات الحالية',
+  },
+  minMatchDays: { fr: 'Jours avec match requis', ar: 'أيام المباريات المطلوبة' },
+  currentMatchDays: { fr: 'Jours avec match actuels', ar: 'أيام المباريات الحالية' },
+  minNonMatchDays: { fr: 'Jours sans match requis', ar: 'الأيام بدون مباريات المطلوبة' },
+  currentNonMatchDays: { fr: 'Jours sans match actuels', ar: 'الأيام بدون مباريات الحالية' },
 };
+
+const INSUFFICIENT_MESSAGES_AR: Record<string, string> = {
+  'Historique insuffisant pour générer une prévision fiable.':
+    'السجل التاريخي غير كافٍ لإنشاء توقعات موثوقة.',
+  'Historique insuffisant pour analyser les clients.':
+    'السجل التاريخي غير كافٍ لتحليل عادات الزبائن.',
+  'Historique insuffisant pour calculer les associations de produits.':
+    'السجل التاريخي غير كافٍ لحساب ارتباطات المنتجات.',
+  'Échantillon insuffisant pour comparer les jours avec match et sans match (aucune corrélation ne peut être estimée).':
+    'العينة غير كافية لمقارنة أيام المباريات بالأيام العادية (لا يمكن تقدير أي ارتباط حالياً).',
+};
+
+const SEGMENT_LABELS_AR: Record<string, string> = {
+  CHAMPIONS: 'الزبائن الأوفياء',
+  LOYAL: 'الزبائن المعتادون',
+  AT_RISK: 'بحاجة لإعادة تواصل',
+  NEW: 'زبائن جدد',
+};
+
+function translateInsufficientMessage(message: string, lang: Lang): string {
+  if (lang !== 'ar') return message;
+  const trimmed = message.trim();
+  if (INSUFFICIENT_MESSAGES_AR[trimmed]) {
+    return INSUFFICIENT_MESSAGES_AR[trimmed];
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.includes('historique insuffisant') || lower.includes('échantillon insuffisant')) {
+    return 'البيانات التاريخية غير كافية حالياً لإجراء هذا التحليل.';
+  }
+  return message;
+}
+
+function translateSegmentLabel(segment: string, fallbackLabel: string, lang: Lang): string {
+  if (lang !== 'ar') return fallbackLabel;
+  return SEGMENT_LABELS_AR[segment.toUpperCase()] ?? fallbackLabel;
+}
 
 function InsufficientDataCard({
   title,
@@ -59,26 +103,31 @@ function InsufficientDataCard({
   title: string;
   data: AiInsufficientData;
 }) {
+  const { lang } = useLanguage();
   return (
     <div className="rounded-2xl border border-amber-400/25 bg-amber-500/5 p-5">
       <div className="flex items-start gap-3">
         <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
         <div className="flex-1">
           <h3 className="text-sm font-semibold text-amber-200">{title}</h3>
-          <p className="mt-1 text-xs text-[#F5EFE6]/80">{data.message}</p>
+          <p className="mt-1 text-xs text-[#F5EFE6]/80">
+            {translateInsufficientMessage(data.message, lang)}
+          </p>
           {data.requirements && Object.keys(data.requirements).length > 0 && (
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {Object.entries(data.requirements).map(([key, val]) => (
-                <div
-                  key={key}
-                  className="rounded-xl border border-white/10 bg-[#0B192C]/80 px-3 py-2"
-                >
-                  <p className="text-[10px] text-[#F5EFE6]/55">
-                    {REQUIREMENT_LABELS[key] ?? key}
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold text-[#D4AF37]">{val}</p>
-                </div>
-              ))}
+              {Object.entries(data.requirements).map(([key, val]) => {
+                const labelEntry = REQUIREMENT_LABELS[key];
+                const label = labelEntry ? (lang === 'ar' ? labelEntry.ar : labelEntry.fr) : key;
+                return (
+                  <div
+                    key={key}
+                    className="rounded-xl border border-white/10 bg-[#0B192C]/80 px-3 py-2"
+                  >
+                    <p className="text-[10px] text-[#F5EFE6]/55">{label}</p>
+                    <p className="mt-0.5 text-sm font-bold text-[#D4AF37]">{val}</p>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -88,6 +137,7 @@ function InsufficientDataCard({
 }
 
 export default function AiInsights() {
+  const { lang, t } = useLanguage();
   const [days, setDays] = useState(7);
   const [loading, setLoading] = useState(true);
   const [training, setTraining] = useState(false);
@@ -117,13 +167,16 @@ export default function AiInsights() {
     } catch (err) {
       const msg = getApiErrorMessage(
         err,
-        'Le service IA est momentanément indisponible.'
+        t(
+          'Le service IA est momentanément indisponible.',
+          'خدمة الذكاء الاصطناعي غير متوفرة مؤقتاً.'
+        )
       );
       setServiceError(msg);
     } finally {
       setLoading(false);
     }
-  }, [days]);
+  }, [days, t]);
 
   useEffect(() => {
     void loadAll();
@@ -134,14 +187,24 @@ export default function AiInsights() {
     try {
       const res = await trainAiDemandModel(days);
       if (res.status === 'insufficient_data') {
-        toast(res.message, { icon: 'ℹ️' });
+        toast(translateInsufficientMessage(res.message, lang), { icon: 'ℹ️' });
       } else {
         setLastTrainResult(res);
-        toast.success(`Modèle entraîné (${res.modelVersion}).`);
+        toast.success(
+          t(
+            `Modèle entraîné (${res.modelVersion}).`,
+            `تم تدريب النموذج بنجاح (${res.modelVersion}).`
+          )
+        );
         await loadAll();
       }
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Échec de l'entraînement du modèle."));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t("Échec de l'entraînement du modèle.", 'فشل تدريب النموذج.')
+        )
+      );
     } finally {
       setTraining(false);
     }
@@ -153,11 +216,13 @@ export default function AiInsights() {
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-bold text-[#F5EFE6]">
             <Brain className="h-6 w-6 text-[#D4AF37]" />
-            IA &amp; Prévisions
+            {t('IA & Prévisions', 'الذكاء الاصطناعي والتوقعات')}
           </h1>
           <p className="mt-1 text-sm text-[#F5EFE6]/65">
-            Prévision de la demande, habitudes clients, associations de produits et impact des
-            matchs (basé uniquement sur vos données réelles).
+            {t(
+              'Prévision de la demande, habitudes clients, associations de produits et impact des matchs (basé uniquement sur vos données réelles).',
+              'توقع الطلب، عادات الزبائن، ارتباطات المنتجات وتأثير أيام المباريات (بناءً على بياناتك الحقيقية فقط).'
+            )}
           </p>
         </div>
 
@@ -165,12 +230,12 @@ export default function AiInsights() {
           <select
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            aria-label="Horizon de prévision"
+            aria-label={t('Horizon de prévision', 'أفق التوقع')}
             className="rounded-xl border border-white/15 bg-[#081322] px-3 py-2 text-xs text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
           >
-            <option value={7}>Horizon : 7 jours</option>
-            <option value={14}>Horizon : 14 jours</option>
-            <option value={30}>Horizon : 30 jours</option>
+            <option value={7}>{t('Horizon : 7 jours', 'الأفق: 7 أيام')}</option>
+            <option value={14}>{t('Horizon : 14 jours', 'الأفق: 14 يوماً')}</option>
+            <option value={30}>{t('Horizon : 30 jours', 'الأفق: 30 يوماً')}</option>
           </select>
 
           <button
@@ -180,7 +245,9 @@ export default function AiInsights() {
             className="inline-flex items-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#0B192C] transition hover:bg-[#e2be49] disabled:opacity-50"
           >
             <Cpu className={`h-4 w-4 ${training ? 'animate-pulse' : ''}`} />
-            {training ? 'Entraînement...' : 'Entraîner le modèle'}
+            {training
+              ? t('Entraînement...', 'جارٍ التدريب...')
+              : t('Entraîner le modèle', 'تدريب النموذج')}
           </button>
 
           <button
@@ -190,7 +257,7 @@ export default function AiInsights() {
             className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#081322] px-3 py-2 text-xs text-[#F5EFE6]/80 hover:bg-white/5"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Actualiser
+            {t('Actualiser', 'تحديث')}
           </button>
         </div>
       </div>
@@ -203,11 +270,23 @@ export default function AiInsights() {
 
       {lastTrainResult && (
         <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-xs text-emerald-200">
-          Modèle <strong>{lastTrainResult.modelVersion}</strong> entraîné sur{' '}
-          <strong>{lastTrainResult.trainedOn.ordersCount}</strong> commandes (
-          {lastTrainResult.trainedOn.distinctDays} jours) · MAE :{' '}
-          <strong>{lastTrainResult.metrics.mae}</strong> · RMSE :{' '}
-          <strong>{lastTrainResult.metrics.rmse}</strong>
+          {lang === 'ar' ? (
+            <>
+              تم تدريب النموذج <strong>{lastTrainResult.modelVersion}</strong> على{' '}
+              <strong>{lastTrainResult.trainedOn.ordersCount}</strong> طلب (
+              {lastTrainResult.trainedOn.distinctDays} يوم) · MAE:{' '}
+              <strong>{lastTrainResult.metrics.mae}</strong> · RMSE:{' '}
+              <strong>{lastTrainResult.metrics.rmse}</strong>
+            </>
+          ) : (
+            <>
+              Modèle <strong>{lastTrainResult.modelVersion}</strong> entraîné sur{' '}
+              <strong>{lastTrainResult.trainedOn.ordersCount}</strong> commandes (
+              {lastTrainResult.trainedOn.distinctDays} jours) · MAE :{' '}
+              <strong>{lastTrainResult.metrics.mae}</strong> · RMSE :{' '}
+              <strong>{lastTrainResult.metrics.rmse}</strong>
+            </>
+          )}
         </div>
       )}
 
@@ -217,7 +296,10 @@ export default function AiInsights() {
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#D4AF37]" />
             <h2 className="text-base font-semibold text-[#F5EFE6]">
-              Prévision de la demande ({days} prochains jours)
+              {t(
+                `Prévision de la demande (${days} prochains jours)`,
+                `توقع الطلب (الأيام الـ ${days} القادمة)`
+              )}
             </h2>
           </div>
           {forecast?.status === 'ok' && (
@@ -228,10 +310,12 @@ export default function AiInsights() {
         </div>
 
         {loading && !forecast ? (
-          <p className="py-8 text-center text-sm text-[#F5EFE6]/55">Chargement...</p>
+          <p className="py-8 text-center text-sm text-[#F5EFE6]/55">
+            {t('Chargement...', 'جارٍ التحميل...')}
+          </p>
         ) : forecast?.status === 'insufficient_data' ? (
           <InsufficientDataCard
-            title="Prévision de demande indisponible"
+            title={t('Prévision de demande indisponible', 'توقع الطلب غير متاح حالياً')}
             data={forecast}
           />
         ) : forecast?.status === 'ok' ? (
@@ -247,12 +331,13 @@ export default function AiInsights() {
                       backgroundColor: '#0B192C',
                       borderColor: 'rgba(212,175,55,0.3)',
                       borderRadius: '12px',
+                      color: '#F5EFE6',
                     }}
                   />
                   <Area
                     type="monotone"
                     dataKey="upperBound"
-                    name="Borne haute"
+                    name={t('Borne haute', 'الحد الأعلى')}
                     stroke="transparent"
                     fill="#D4AF37"
                     fillOpacity={0.12}
@@ -260,7 +345,7 @@ export default function AiInsights() {
                   <Line
                     type="monotone"
                     dataKey="predictedOrders"
-                    name="Commandes prévues"
+                    name={t('Commandes prévues', 'الطلبات المتوقعة')}
                     stroke="#D4AF37"
                     strokeWidth={2.5}
                     dot={{ r: 4 }}
@@ -268,7 +353,7 @@ export default function AiInsights() {
                   <Line
                     type="monotone"
                     dataKey="actualOrders"
-                    name="Commandes réelles"
+                    name={t('Commandes réelles', 'الطلبات الفعلية')}
                     stroke="#34d399"
                     strokeWidth={2}
                     connectNulls={false}
@@ -279,10 +364,12 @@ export default function AiInsights() {
 
             <div className="rounded-xl border border-white/10 bg-[#0B192C]/70 p-4">
               <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-                Produits attendus en hausse
+                {t('Produits attendus en hausse', 'المنتجات المتوقع ارتفاع طلبها')}
               </h3>
               {forecast.topProductsExpected.length === 0 ? (
-                <p className="text-xs text-[#F5EFE6]/55">Aucune estimation par produit.</p>
+                <p className="text-xs text-[#F5EFE6]/55">
+                  {t('Aucune estimation par produit.', 'لا توجد تقديرات حسب المنتج.')}
+                </p>
               ) : (
                 <ul className="space-y-2.5 text-xs">
                   {forecast.topProductsExpected.map((p) => (
@@ -290,9 +377,11 @@ export default function AiInsights() {
                       key={p.productId}
                       className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2"
                     >
-                      <span className="font-medium text-[#F5EFE6]">{p.productName}</span>
+                      <span className="font-medium text-[#F5EFE6]">
+                        {translateProduct(p.productName, lang)}
+                      </span>
                       <span className="font-semibold text-emerald-300">
-                        ~{Math.round(p.predictedQuantity)} unités
+                        ~{Math.round(p.predictedQuantity)} {t('unités', 'وحدة')}
                       </span>
                     </li>
                   ))}
@@ -308,22 +397,27 @@ export default function AiInsights() {
         <div className="mb-4 flex items-center gap-2">
           <Users className="h-5 w-5 text-sky-300" />
           <h2 className="text-base font-semibold text-[#F5EFE6]">
-            Habitudes &amp; Segmentation clients
+            {t('Habitudes & Segmentation clients', 'عادات وتصنيف الزبائن')}
           </h2>
         </div>
 
         {loading && !customerInsights ? (
-          <p className="py-6 text-center text-sm text-[#F5EFE6]/55">Chargement...</p>
+          <p className="py-6 text-center text-sm text-[#F5EFE6]/55">
+            {t('Chargement...', 'جارٍ التحميل...')}
+          </p>
         ) : customerInsights?.status === 'insufficient_data' ? (
           <InsufficientDataCard
-            title="Segmentation clients indisponible"
+            title={t('Segmentation clients indisponible', 'تصنيف الزبائن غير متاح حالياً')}
             data={customerInsights}
           />
         ) : customerInsights?.status === 'ok' ? (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="space-y-3">
               <p className="text-xs text-[#F5EFE6]/65">
-                {customerInsights.totalAnalyzedCustomers} clients analysés
+                {t(
+                  `${customerInsights.totalAnalyzedCustomers} clients analysés`,
+                  `تم تحليل ${customerInsights.totalAnalyzedCustomers} زبوناً`
+                )}
               </p>
               {customerInsights.segments.map((seg) => (
                 <div
@@ -331,7 +425,9 @@ export default function AiInsights() {
                   className="rounded-xl border border-white/10 bg-[#0B192C]/70 p-3"
                 >
                   <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-[#F5EFE6]">{seg.label}</span>
+                    <span className="font-medium text-[#F5EFE6]">
+                      {translateSegmentLabel(seg.segment, seg.label, lang)}
+                    </span>
                     <span className="text-xs text-[#D4AF37]">
                       {seg.count} ({Math.round(seg.share * 100)}%)
                     </span>
@@ -347,11 +443,16 @@ export default function AiInsights() {
             </div>
 
             <div className="h-60">
-              <p className="mb-2 text-xs text-[#F5EFE6]/65">Heures d&apos;arrivée habituelles</p>
+              <p className="mb-2 text-xs text-[#F5EFE6]/65">
+                {t("Heures d'arrivée habituelles", 'أوقات الوصول المعتادة')}
+              </p>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={customerInsights.peakArrivalHours.map((h) => ({
-                    hour: `${String(h.hour).padStart(2, '0')}h`,
+                    hour:
+                      lang === 'ar'
+                        ? `${String(h.hour).padStart(2, '0')}:00`
+                        : `${String(h.hour).padStart(2, '0')}h`,
                     pct: Math.round(h.share * 100),
                   }))}
                 >
@@ -363,9 +464,15 @@ export default function AiInsights() {
                       backgroundColor: '#0B192C',
                       borderColor: 'rgba(212,175,55,0.3)',
                       borderRadius: '12px',
+                      color: '#F5EFE6',
                     }}
                   />
-                  <Bar dataKey="pct" name="Part des arrivées (%)" fill="#38bdf8" radius={[6, 6, 0, 0]} />
+                  <Bar
+                    dataKey="pct"
+                    name={t('Part des arrivées (%)', 'نسبة الوصول (%)')}
+                    fill="#38bdf8"
+                    radius={[6, 6, 0, 0]}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -379,25 +486,36 @@ export default function AiInsights() {
           <div className="mb-4 flex items-center gap-2">
             <Link2 className="h-5 w-5 text-emerald-300" />
             <h2 className="text-base font-semibold text-[#F5EFE6]">
-              Produits souvent commandés ensemble
+              {t('Produits souvent commandés ensemble', 'منتجات تُطلب غالباً معاً')}
             </h2>
           </div>
 
           {loading && !associations ? (
-            <p className="py-6 text-center text-sm text-[#F5EFE6]/55">Chargement...</p>
+            <p className="py-6 text-center text-sm text-[#F5EFE6]/55">
+              {t('Chargement...', 'جارٍ التحميل...')}
+            </p>
           ) : associations?.status === 'insufficient_data' ? (
             <InsufficientDataCard
-              title="Règles d'association indisponibles"
+              title={t(
+                "Règles d'association indisponibles",
+                'قواعد ارتباط المنتجات غير متاحة حالياً'
+              )}
               data={associations}
             />
           ) : associations?.status === 'ok' ? (
             <div className="space-y-2.5">
               <p className="text-xs text-[#F5EFE6]/60">
-                Basé sur {associations.analyzedMultiItemOrders} commandes multi-articles
+                {t(
+                  `Basé sur ${associations.analyzedMultiItemOrders} commandes multi-articles`,
+                  `بناءً على ${associations.analyzedMultiItemOrders} طلباً متعدد المنتجات`
+                )}
               </p>
               {associations.rules.length === 0 ? (
                 <p className="py-4 text-xs text-[#F5EFE6]/55">
-                  Aucune association significative détectée.
+                  {t(
+                    'Aucune association significative détectée.',
+                    'لم يتم رصد أي ارتباط دال إحصائياً.'
+                  )}
                 </p>
               ) : (
                 associations.rules.slice(0, 8).map((rule, idx) => (
@@ -406,12 +524,15 @@ export default function AiInsights() {
                     className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0B192C]/70 px-3.5 py-2.5 text-xs"
                   >
                     <span className="font-medium text-[#F5EFE6]">
-                      {rule.antecedent.name}{' '}
-                      <span className="text-[#D4AF37]">→</span>{' '}
-                      {rule.consequent.name}
+                      {translateProduct(rule.antecedent.name, lang)}{' '}
+                      <span className="text-[#D4AF37]">{lang === 'ar' ? '←' : '→'}</span>{' '}
+                      {translateProduct(rule.consequent.name, lang)}
                     </span>
                     <span className="shrink-0 text-emerald-300">
-                      Confiance {Math.round(rule.confidence * 100)}% · Lift {rule.lift.toFixed(2)}
+                      {t(
+                        `Confiance ${Math.round(rule.confidence * 100)}% · Lift ${rule.lift.toFixed(2)}`,
+                        `الثقة ${Math.round(rule.confidence * 100)}% · الارتباط ${rule.lift.toFixed(2)}`
+                      )}
                     </span>
                   </div>
                 ))
@@ -424,38 +545,50 @@ export default function AiInsights() {
           <div className="mb-4 flex items-center gap-2">
             <Trophy className="h-5 w-5 text-[#D4AF37]" />
             <h2 className="text-base font-semibold text-[#F5EFE6]">
-              Impact des jours de match
+              {t('Impact des jours de match', 'تأثير أيام المباريات')}
             </h2>
           </div>
 
           {loading && !matchImpact ? (
-            <p className="py-6 text-center text-sm text-[#F5EFE6]/55">Chargement...</p>
+            <p className="py-6 text-center text-sm text-[#F5EFE6]/55">
+              {t('Chargement...', 'جارٍ التحميل...')}
+            </p>
           ) : matchImpact?.status === 'insufficient_data' ? (
             <InsufficientDataCard
-              title="Analyse d'impact des matchs indisponible"
+              title={t(
+                "Analyse d'impact des matchs indisponible",
+                'تحليل تأثير المباريات غير متاح حالياً'
+              )}
               data={matchImpact}
             />
           ) : matchImpact?.status === 'ok' ? (
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-xl border border-white/10 bg-[#0B192C] p-3">
-                  <p className="text-[11px] text-[#F5EFE6]/55">Moy. jour de match</p>
+                  <p className="text-[11px] text-[#F5EFE6]/55">
+                    {t('Moy. jour de match', 'متوسط يوم المباراة')}
+                  </p>
                   <p className="mt-1 text-lg font-bold text-[#D4AF37]">
                     {matchImpact.avgOrdersMatchDay.toFixed(1)}
                   </p>
                 </div>
                 <div className="rounded-xl border border-white/10 bg-[#0B192C] p-3">
-                  <p className="text-[11px] text-[#F5EFE6]/55">Moy. sans match</p>
+                  <p className="text-[11px] text-[#F5EFE6]/55">
+                    {t('Moy. sans match', 'متوسط الأيام العادية')}
+                  </p>
                   <p className="mt-1 text-lg font-bold text-[#F5EFE6]">
                     {matchImpact.avgOrdersNonMatchDay.toFixed(1)}
                   </p>
                 </div>
                 <div className="rounded-xl border border-white/10 bg-[#0B192C] p-3">
-                  <p className="text-[11px] text-[#F5EFE6]/55">Variation</p>
+                  <p className="text-[11px] text-[#F5EFE6]/55">
+                    {t('Variation', 'نسبة التغير')}
+                  </p>
                   <p
                     className={`mt-1 text-lg font-bold ${
                       matchImpact.upliftPercent >= 0 ? 'text-emerald-300' : 'text-rose-300'
                     }`}
+                    dir="ltr"
                   >
                     {matchImpact.upliftPercent >= 0 ? '+' : ''}
                     {matchImpact.upliftPercent.toFixed(1)}%
@@ -465,7 +598,10 @@ export default function AiInsights() {
 
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
-                  Produits populaires les soirs de match
+                  {t(
+                    'Produits populaires les soirs de match',
+                    'المنتجات الأكثر طلباً ليالي المباريات'
+                  )}
                 </p>
                 <div className="space-y-2">
                   {matchImpact.topProductsOnMatchDays.map((p) => (
@@ -473,9 +609,9 @@ export default function AiInsights() {
                       key={p.productId}
                       className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2 text-xs"
                     >
-                      <span className="text-[#F5EFE6]">{p.name}</span>
+                      <span className="text-[#F5EFE6]">{translateProduct(p.name, lang)}</span>
                       <span className="text-emerald-300">
-                        {p.avgPerMatchDay.toFixed(1)} / match
+                        {p.avgPerMatchDay.toFixed(1)} {t('/ match', '/ مباراة')}
                       </span>
                     </div>
                   ))}

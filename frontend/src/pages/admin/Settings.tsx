@@ -10,23 +10,30 @@ import {
   type OpeningHoursMap,
   type WeekdayKey,
 } from '../../services/adminApi';
+import { useLanguage } from '../../context/LanguageContext';
+import { translateCompetition } from '../../utils/translateCatalog';
 
-const WEEKDAYS: Array<{ key: WeekdayKey; label: string }> = [
-  { key: 'monday', label: 'Lundi' },
-  { key: 'tuesday', label: 'Mardi' },
-  { key: 'wednesday', label: 'Mercredi' },
-  { key: 'thursday', label: 'Jeudi' },
-  { key: 'friday', label: 'Vendredi' },
-  { key: 'saturday', label: 'Samedi' },
-  { key: 'sunday', label: 'Dimanche' },
+const WEEKDAYS: Array<{ key: WeekdayKey; fr: string; ar: string }> = [
+  { key: 'monday', fr: 'Lundi', ar: 'الإثنين' },
+  { key: 'tuesday', fr: 'Mardi', ar: 'الثلاثاء' },
+  { key: 'wednesday', fr: 'Mercredi', ar: 'الأربعاء' },
+  { key: 'thursday', fr: 'Jeudi', ar: 'الخميس' },
+  { key: 'friday', fr: 'Vendredi', ar: 'الجمعة' },
+  { key: 'saturday', fr: 'Samedi', ar: 'السبت' },
+  { key: 'sunday', fr: 'Dimanche', ar: 'الأحد' },
 ];
 
 const LEAGUE_PRESETS = [
-  { id: 200, label: 'Botola Pro (Maroc)' },
-  { id: 2, label: 'UEFA Champions League' },
-  { id: 39, label: 'Premier League' },
-  { id: 140, label: 'La Liga' },
-  { id: 12, label: 'CAF Champions League' },
+  {
+    id: 200,
+    competition: 'Botola Pro',
+    fr: 'Botola Pro (Maroc)',
+    ar: 'البطولة الاحترافية (المغرب)',
+  },
+  { id: 2, competition: 'UEFA Champions League', fr: 'UEFA Champions League' },
+  { id: 39, competition: 'English Premier League', fr: 'Premier League' },
+  { id: 140, competition: 'La Liga', fr: 'La Liga' },
+  { id: 12, competition: 'CAF Champions League', fr: 'CAF Champions League' },
 ];
 
 const DEFAULT_HOURS: OpeningHoursMap = {
@@ -40,6 +47,7 @@ const DEFAULT_HOURS: OpeningHoursMap = {
 };
 
 export default function Settings() {
+  const { lang, t } = useLanguage();
   const [settings, setSettings] = useState<CafeSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -57,11 +65,16 @@ export default function Settings() {
         followedLeagues: Array.isArray(data.followedLeagues) ? data.followedLeagues : [],
       });
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Impossible de charger les paramètres.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Impossible de charger les paramètres.', 'تعذر تحميل الإعدادات.')
+        )
+      );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadSettings();
@@ -74,9 +87,14 @@ export default function Settings() {
     try {
       const res = await uploadAdminImage(file);
       setSettings({ ...settings, logoUrl: res.url });
-      toast.success('Logo téléversé.');
+      toast.success(t('Logo téléversé.', 'تم رفع الشعار بنجاح.'));
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Échec du téléversement du logo.'));
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t('Échec du téléversement du logo.', 'فشل رفع الشعار.')
+        )
+      );
     } finally {
       setUploadingLogo(false);
     }
@@ -162,9 +180,11 @@ export default function Settings() {
         followedLeagues: settings.followedLeagues,
       });
       setSettings(updated);
-      toast.success('Paramètres du café enregistrés.');
+      toast.success(t('Paramètres du café enregistrés.', 'تم حفظ إعدادات المقهى بنجاح.'));
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Erreur lors de la sauvegarde.'));
+      toast.error(
+        getApiErrorMessage(err, t('Erreur lors de la sauvegarde.', 'حدث خطأ أثناء الحفظ.'))
+      );
     } finally {
       setSaving(false);
     }
@@ -173,7 +193,7 @@ export default function Settings() {
   if (loading || !settings) {
     return (
       <div className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-10 text-center text-sm text-[#F5EFE6]/60">
-        Chargement des paramètres du café...
+        {t('Chargement des paramètres du café...', 'جارٍ تحميل إعدادات المقهى...')}
       </div>
     );
   }
@@ -182,10 +202,14 @@ export default function Settings() {
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-[#F5EFE6]">Paramètres du café</h1>
+          <h1 className="text-2xl font-bold text-[#F5EFE6]">
+            {t('Paramètres du café', 'إعدادات المقهى')}
+          </h1>
           <p className="mt-1 text-sm text-[#F5EFE6]/65">
-            Identité, coordonnées, horaires d&apos;ouverture, règles de pré-commande et ligues
-            suivies.
+            {t(
+              "Identité, coordonnées, horaires d'ouverture, règles de pré-commande et ligues suivies.",
+              'الهوية، بيانات التواصل، أوقات العمل، قواعد الطلب المسبق والدوريات المتابعة.'
+            )}
           </p>
         </div>
         <button
@@ -194,16 +218,22 @@ export default function Settings() {
           className="inline-flex items-center gap-2 self-start rounded-xl bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#0B192C] transition hover:bg-[#e2be49] disabled:opacity-50"
         >
           <Save className="h-4 w-4" />
-          {saving ? 'Enregistrement...' : 'Enregistrer les modifications'}
+          {saving
+            ? t('Enregistrement...', 'جارٍ الحفظ...')
+            : t('Enregistrer les modifications', 'حفظ التغييرات')}
         </button>
       </div>
 
       {/* Identity */}
       <section className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-5 space-y-4">
-        <h2 className="text-base font-semibold text-[#D4AF37]">Identité &amp; Localisation</h2>
+        <h2 className="text-base font-semibold text-[#D4AF37]">
+          {t('Identité du café & Localisation', 'هوية المقهى والموقع')}
+        </h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Nom du café</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Nom du café', 'اسم المقهى')}
+            </label>
             <input
               type="text"
               required
@@ -214,18 +244,22 @@ export default function Settings() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Logo</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Logo', 'الشعار')}
+            </label>
             <div className="flex items-center gap-3">
               {settings.logoUrl && (
                 <img
                   src={settings.logoUrl}
-                  alt="Logo"
+                  alt={t('Logo du café', 'شعار المقهى')}
                   className="h-11 w-11 rounded-xl border border-white/15 object-cover"
                 />
               )}
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#D4AF37]/30 bg-white/5 px-3 py-2 text-xs font-medium text-[#D4AF37] hover:bg-[#D4AF37]/10">
                 <Upload className="h-4 w-4" />
-                {uploadingLogo ? 'Téléversement...' : 'Changer le logo'}
+                {uploadingLogo
+                  ? t('Téléversement...', 'جارٍ الرفع...')
+                  : t('Changer le logo', 'تغيير الشعار')}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -237,7 +271,9 @@ export default function Settings() {
           </div>
 
           <div className="md:col-span-2">
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Description</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Description', 'الوصف')}
+            </label>
             <textarea
               rows={2}
               value={settings.description ?? ''}
@@ -247,20 +283,25 @@ export default function Settings() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Adresse</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Adresse', 'العنوان')}
+            </label>
             <input
               type="text"
               value={settings.address ?? ''}
               onChange={(e) => setSettings({ ...settings, address: e.target.value })}
-              placeholder="Nahda 1, Rabat"
+              placeholder={t('Nahda 1, Rabat', 'النهضة 1، الرباط')}
               className="w-full rounded-xl border border-white/15 bg-[#0B192C] px-3 py-2 text-sm text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Lien Google Maps</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Lien Google Maps', 'رابط خرائط Google')}
+            </label>
             <input
               type="url"
+              dir="ltr"
               value={settings.mapsUrl ?? ''}
               onChange={(e) => setSettings({ ...settings, mapsUrl: e.target.value })}
               placeholder="https://maps.google.com/..."
@@ -272,39 +313,53 @@ export default function Settings() {
 
       {/* Contact & Socials */}
       <section className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-5 space-y-4">
-        <h2 className="text-base font-semibold text-[#D4AF37]">Contact &amp; Réseaux sociaux</h2>
+        <h2 className="text-base font-semibold text-[#D4AF37]">
+          {t('Contact & Réseaux sociaux', 'التواصل والشبكات الاجتماعية')}
+        </h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Téléphone</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Téléphone', 'الهاتف')}
+            </label>
             <input
               type="text"
+              dir="ltr"
               value={settings.phone ?? ''}
               onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
               className="w-full rounded-xl border border-white/15 bg-[#0B192C] px-3 py-2 text-sm text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">WhatsApp</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('WhatsApp', 'واتساب')}
+            </label>
             <input
               type="text"
+              dir="ltr"
               value={settings.whatsapp ?? ''}
               onChange={(e) => setSettings({ ...settings, whatsapp: e.target.value })}
               className="w-full rounded-xl border border-white/15 bg-[#0B192C] px-3 py-2 text-sm text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Email</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Email', 'البريد الإلكتروني')}
+            </label>
             <input
               type="email"
+              dir="ltr"
               value={settings.email ?? ''}
               onChange={(e) => setSettings({ ...settings, email: e.target.value })}
               className="w-full rounded-xl border border-white/15 bg-[#0B192C] px-3 py-2 text-sm text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Instagram URL</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Instagram URL', 'رابط إنستغرام')}
+            </label>
             <input
               type="url"
+              dir="ltr"
               value={settings.socials.instagram ?? ''}
               onChange={(e) =>
                 setSettings({
@@ -316,9 +371,12 @@ export default function Settings() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Facebook URL</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Facebook URL', 'رابط فيسبوك')}
+            </label>
             <input
               type="url"
+              dir="ltr"
               value={settings.socials.facebook ?? ''}
               onChange={(e) =>
                 setSettings({
@@ -330,9 +388,12 @@ export default function Settings() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">TikTok URL</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('TikTok URL', 'رابط تيك توك')}
+            </label>
             <input
               type="url"
+              dir="ltr"
               value={settings.socials.tiktok ?? ''}
               onChange={(e) =>
                 setSettings({
@@ -348,28 +409,32 @@ export default function Settings() {
 
       {/* Opening Hours */}
       <section className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-[#D4AF37]">
-            Horaires d&apos;ouverture ({settings.timezone})
+            {t("Horaires d'ouverture", 'أوقات العمل')} (
+            {lang === 'ar' && settings.timezone === 'Africa/Casablanca'
+              ? 'توقيت الدار البيضاء'
+              : settings.timezone}
+            )
           </h2>
           <span className="text-xs text-[#F5EFE6]/55">
-            Aucun créneau = Fermé ce jour-là
+            {t('Aucun créneau = Fermé ce jour-là', 'بدون فترة زمنية = مغلق في هذا اليوم')}
           </span>
         </div>
 
         <div className="space-y-3">
-          {WEEKDAYS.map(({ key, label }) => {
+          {WEEKDAYS.map(({ key, fr, ar }) => {
             const intervals = settings.openingHours[key] ?? [];
             return (
               <div
                 key={key}
                 className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#0B192C]/70 p-3 sm:flex-row sm:items-center sm:justify-between"
               >
-                <span className="w-28 text-sm font-medium text-[#F5EFE6]">{label}</span>
+                <span className="w-28 text-sm font-medium text-[#F5EFE6]">{t(fr, ar)}</span>
 
                 <div className="flex flex-1 flex-wrap items-center gap-2">
                   {intervals.length === 0 ? (
-                    <span className="text-xs italic text-rose-300/80">Fermé</span>
+                    <span className="text-xs italic text-rose-300/80">{t('Fermé', 'مغلق')}</span>
                   ) : (
                     intervals.map((interval, idx) => (
                       <div key={idx} className="flex items-center gap-1.5">
@@ -379,7 +444,9 @@ export default function Settings() {
                           onChange={(e) => updateInterval(key, idx, 'open', e.target.value)}
                           className="rounded-lg border border-white/15 bg-[#081322] px-2 py-1 text-xs text-[#F5EFE6]"
                         />
-                        <span className="text-xs text-[#F5EFE6]/50">→</span>
+                        <span className="text-xs text-[#F5EFE6]/50">
+                          {lang === 'ar' ? '←' : '→'}
+                        </span>
                         <input
                           type="time"
                           value={interval.close}
@@ -390,7 +457,8 @@ export default function Settings() {
                           type="button"
                           onClick={() => removeInterval(key, idx)}
                           className="rounded p-1 text-rose-300 hover:bg-rose-500/15"
-                          title="Supprimer ce créneau"
+                          title={t('Supprimer ce créneau', 'حذف هذه الفترة')}
+                          aria-label={t('Supprimer ce créneau', 'حذف هذه الفترة')}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -404,7 +472,7 @@ export default function Settings() {
                   onClick={() => addInterval(key)}
                   className="inline-flex items-center gap-1 self-start rounded-lg border border-[#D4AF37]/30 px-2.5 py-1 text-xs text-[#D4AF37] hover:bg-[#D4AF37]/10 sm:self-center"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Ajouter créneau
+                  <Plus className="h-3.5 w-3.5" /> {t('Ajouter créneau', 'إضافة فترة')}
                 </button>
               </div>
             );
@@ -415,7 +483,7 @@ export default function Settings() {
       {/* Ordering & Cancellation Rules */}
       <section className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-5 space-y-4">
         <h2 className="text-base font-semibold text-[#D4AF37]">
-          Règles de pré-commande &amp; d&apos;annulation client
+          {t("Règles de pré-commande & d'annulation", 'قواعد الطلب المسبق والإلغاء')}
         </h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -426,7 +494,7 @@ export default function Settings() {
               onChange={(e) => setSettings({ ...settings, acceptingOrders: e.target.checked })}
               className="h-4 w-4 accent-[#D4AF37]"
             />
-            Accepter les pré-commandes
+            {t('Accepter les pré-commandes', 'قبول الطلبات المسبقة')}
           </label>
 
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-[#0B192C]/70 p-3 text-sm">
@@ -438,12 +506,18 @@ export default function Settings() {
               }
               className="h-4 w-4 accent-[#D4AF37]"
             />
-            Autoriser l&apos;annulation par le client (En attente)
+            {t(
+              "Autoriser l'annulation par le client (En attente)",
+              'السماح بالإلغاء من طرف الزبون (قيد الانتظار)'
+            )}
           </label>
 
           <div>
             <label className="mb-1 block text-xs text-[#F5EFE6]/75">
-              Délai min. annulation (minutes avant arrivée)
+              {t(
+                'Délai min. annulation (minutes avant arrivée)',
+                'أقل مهلة للإلغاء (بالدقائق قبل الوصول)'
+              )}
             </label>
             <input
               type="number"
@@ -461,7 +535,10 @@ export default function Settings() {
 
           <div>
             <label className="mb-1 block text-xs text-[#F5EFE6]/75">
-              Délai min. avant arrivée (minutes)
+              {t(
+                'Délai min. avant arrivée (minutes)',
+                'أقل مهلة قبل الوصول (بالدقائق)'
+              )}
             </label>
             <input
               type="number"
@@ -479,7 +556,10 @@ export default function Settings() {
 
           <div>
             <label className="mb-1 block text-xs text-[#F5EFE6]/75">
-              Réservation max. à l&apos;avance (jours)
+              {t(
+                "Réservation max. à l'avance (jours)",
+                'أقصى مدة للحجز المسبق (بالأيام)'
+              )}
             </label>
             <input
               type="number"
@@ -497,7 +577,7 @@ export default function Settings() {
 
           <div>
             <label className="mb-1 block text-xs text-[#F5EFE6]/75">
-              Articles max. par commande
+              {t('Articles max. par commande', 'الحد الأقصى للمنتجات في الطلب')}
             </label>
             <input
               type="number"
@@ -518,9 +598,13 @@ export default function Settings() {
       {/* Homepage Content & Followed Leagues */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-5 space-y-4">
-          <h2 className="text-base font-semibold text-[#D4AF37]">Contenu page d&apos;accueil</h2>
+          <h2 className="text-base font-semibold text-[#D4AF37]">
+            {t("Contenu d'accueil", 'محتوى الصفحة الرئيسية')}
+          </h2>
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Titre Hero</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Titre Hero', 'العنوان الرئيسي')}
+            </label>
             <input
               type="text"
               value={settings.homepageContent.heroTitle ?? ''}
@@ -534,7 +618,9 @@ export default function Settings() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">Sous-titre Hero</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('Sous-titre Hero', 'العنوان الفرعي')}
+            </label>
             <input
               type="text"
               value={settings.homepageContent.heroSubtitle ?? ''}
@@ -551,7 +637,9 @@ export default function Settings() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[#F5EFE6]/75">À propos du café</label>
+            <label className="mb-1 block text-xs text-[#F5EFE6]/75">
+              {t('À propos du café', 'حول المقهى')}
+            </label>
             <textarea
               rows={3}
               value={settings.homepageContent.about ?? ''}
@@ -568,20 +656,27 @@ export default function Settings() {
 
         <section className="rounded-2xl border border-[#D4AF37]/15 bg-[#081322]/90 p-5 space-y-4">
           <h2 className="text-base font-semibold text-[#D4AF37]">
-            Ligues API-Football suivies
+            {t('Ligues suivies', 'الدوريات المتابعة')}
           </h2>
           <p className="text-xs text-[#F5EFE6]/60">
-            Sélectionnez les compétitions synchronisées automatiquement pour vos clients.
+            {t(
+              'Sélectionnez les compétitions synchronisées automatiquement pour vos clients.',
+              'اختر البطولات التي تتم مزامنتها تلقائياً لزبائنك.'
+            )}
           </p>
           <div className="space-y-2">
             {LEAGUE_PRESETS.map((league) => {
               const checked = settings.followedLeagues.includes(league.id);
+              const label =
+                lang === 'ar'
+                  ? league.ar ?? translateCompetition(league.competition, lang)
+                  : league.fr;
               return (
                 <label
                   key={league.id}
                   className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#0B192C]/70 px-3.5 py-2.5 text-sm"
                 >
-                  <span>{league.label}</span>
+                  <span>{label}</span>
                   <input
                     type="checkbox"
                     checked={checked}

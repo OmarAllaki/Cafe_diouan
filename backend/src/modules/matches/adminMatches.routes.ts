@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { Prisma } from '@prisma/client';
+import { MatchStatus, Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
@@ -14,6 +14,7 @@ export const adminMatchesRouter = Router();
 const listQuerySchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  status: z.nativeEnum(MatchStatus).optional(),
   competitionId: z.coerce.number().int().optional(),
   isHidden: z
     .enum(['true', 'false'])
@@ -38,20 +39,25 @@ adminMatchesRouter.get('/', async (req, res, next) => {
     const query = listQuerySchema.parse(req.query);
     const settings = await getCafeSettings();
     const tz = settings.timezone || 'Africa/Casablanca';
+    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000);
 
-    const kickoffFilter: Prisma.DateTimeFilter = {};
+    const kickoffFilter: Prisma.DateTimeFilter = {
+      gte: threeHoursAgo,
+    };
     if (query.from) {
-      kickoffFilter.gte = DateTime.fromISO(query.from, { zone: tz }).startOf('day').toUTC().toJSDate();
+      const fromDate = DateTime.fromISO(query.from, { zone: tz }).startOf('day').toUTC().toJSDate();
+      kickoffFilter.gte = fromDate > threeHoursAgo ? fromDate : threeHoursAgo;
     }
     if (query.to) {
       kickoffFilter.lt = DateTime.fromISO(query.to, { zone: tz }).startOf('day').plus({ days: 1 }).toUTC().toJSDate();
     }
 
     const where: Prisma.MatchWhereInput = {
+      status: query.status ? query.status : { in: ['SCHEDULED', 'LIVE'] },
+      kickoffAt: kickoffFilter,
       ...(query.competitionId !== undefined ? { competitionId: query.competitionId } : {}),
       ...(query.isHidden !== undefined ? { isHidden: query.isHidden } : {}),
       ...(query.isFeatured !== undefined ? { isFeatured: query.isFeatured } : {}),
-      ...(query.from || query.to ? { kickoffAt: kickoffFilter } : {}),
     };
 
     const [matches, total] = await Promise.all([
